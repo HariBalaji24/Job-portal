@@ -1,23 +1,42 @@
-import type { Job } from "./types.ts";
+const IST = "Asia/Kolkata";
 
-export const hoursBetween = (from: string, to: string) =>
-  Math.max(0, (Date.parse(to) - Date.parse(from)) / 36e5);
+/** Today's date in India as YYYY-MM-DD. */
+export const today = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: IST }).format(now);
 
-export function ageLabel(hours: number): string {
-  if (hours < 1) return "Just posted";
-  if (hours < 24) return `${Math.floor(hours)}h ago`;
+export const shortDate = (value: Date | string) =>
+  new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST }).format(
+    // A plain date has no time zone, so noon keeps it on the same day.
+    typeof value === "string" ? new Date(`${value}T12:00:00+05:30`) : value,
+  );
+
+/** Whole days from today to a YYYY-MM-DD date. Negative when it has passed. */
+export const daysUntil = (day: string, from = today()) => Math.round((Date.parse(day) - Date.parse(from)) / 864e5);
+
+export function ago(date: Date, now = Date.now()) {
+  const minutes = Math.max(0, Math.floor((now - date.getTime()) / 6e4));
+  if (minutes < 60) return minutes < 2 ? "just now" : `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
   const days = Math.floor(hours / 24);
-  return days === 1 ? "Yesterday" : `${days} days ago`;
+  if (days < 60) return days === 1 ? "yesterday" : `${days} days ago`;
+  return `${Math.floor(days / 30)} months ago`;
 }
 
-export function placeLabel(job: Job): string {
-  const places = job.cities.length ? job.cities.join(", ") : "India";
-  return job.remote ? `Remote, ${places}` : places;
+export function inDays(day: string) {
+  const n = daysUntil(day);
+  if (n < 0) return n === -1 ? "yesterday" : `${-n} days ago`;
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
 }
 
-export function levelLabel(job: Job): string {
-  if (job.internship) return "Internship";
-  if (!job.yearsStated) return "Entry level";
-  if (job.minYears === 0) return "Freshers can apply";
+export function experienceLabel(job: { employment: string; minYears: number | null; maxYears: number | null }) {
+  if (job.employment === "Internship") return "Internship";
+  if (job.minYears === null) return "Experience not stated";
+  if (job.maxYears) return `${job.minYears} to ${job.maxYears} years`;
+  if (job.minYears === 0) return "Entry level";
   return `${job.minYears}+ ${job.minYears === 1 ? "year" : "years"}`;
+}
+
+export function placeLabel(job: { cities: string[]; workMode: string | null; location: string }) {
+  const place = job.cities.length ? job.cities.join(", ") : /india/i.test(job.location) ? "India" : "Anywhere";
+  return job.workMode ? `${place} (${job.workMode.toLowerCase()})` : place;
 }

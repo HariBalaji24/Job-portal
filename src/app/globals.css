@@ -5,11 +5,35 @@
   --color-paper: #fbfdff;
   --color-line: #c3d0e2;
   --color-ink: #16204a;
-  --color-mute: #50608a;
+  --color-mute: #4d5d86;
   --color-deep: #1f2b6b;
+  --color-on-deep: #ffffff;
+  --color-disc: #1f2b6b;
   --color-mango: #ffbf2b;
   --color-ice: #8fd3ff;
+  --color-good: #0b6b4f;
+  --color-bad: #a8324a;
   --font-sans: var(--font-anek), system-ui, sans-serif;
+}
+
+/* On screen only, so a printed resume is always dark on white. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --color-sky: #101736;
+    --color-paper: #1a2349;
+    --color-line: #38457c;
+    --color-ink: #ecf2fc;
+    --color-mute: #aab8da;
+    --color-deep: #8fd3ff;
+    --color-on-deep: #101736;
+    --color-disc: #222e6e;
+    --color-good: #6fdcb4;
+    --color-bad: #ff9fb0;
+  }
+}
+
+:root {
+  color-scheme: light dark;
 }
 
 body {
@@ -24,7 +48,40 @@ body {
   outline-offset: 2px;
 }
 
-/* One sweep on load reveals the blips, then the radar stays still. */
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-deep px-4 font-medium hover:bg-paper disabled:cursor-wait disabled:opacity-60;
+  }
+  .btn-main {
+    @apply bg-deep text-on-deep hover:bg-ink hover:text-sky;
+  }
+  .field {
+    @apply mt-1 block min-h-11 w-full rounded-md border border-line bg-paper px-3 py-2 text-ink;
+  }
+  .title {
+    @apply text-4xl leading-[1.05] font-bold text-balance [font-stretch:80%];
+  }
+  .heading {
+    @apply text-2xl leading-tight font-bold [font-stretch:85%];
+  }
+  .link {
+    @apply font-medium underline underline-offset-4;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 11mm 13mm;
+  }
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 9.5pt;
+  }
+}
+
+/* One sweep on load reveals the marks, then the radar stays still. */
 @keyframes sweep {
   from { transform: rotate(0deg); opacity: 0.55; }
   85% { opacity: 0.55; }

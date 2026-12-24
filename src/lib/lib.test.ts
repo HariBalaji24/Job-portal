@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { extract, graduationYears, htmlToText, statedYears } from "./extract.ts";
+import { eligibility, match } from "./match.ts";
+import { skillsIn } from "./skills.ts";
+import { coverage, tailor } from "./tailor.ts";
+import { EMPTY_PROFILE, type Profile, type RawJob } from "./types.ts";
+
+const raw = (over: Partial<RawJob> = {}): RawJob => ({
+  externalId: "x",
+  title: "Software Engineer",
+  company: "Acme",
+  url: "https://example.com",
+  location: "Bangalore, India",
+  description: "",
+  postedAt: "2026-12-20T00:00:00Z",
+  ...over,
+});
+const facts = (over: Partial<RawJob> = {}) => {
+  const f = extract(raw(over));
+  assert.ok(f, `expected "${over.title ?? "Software Engineer"}" to be kept`);
+  return f;
+};
+const me: Profile = {
+  ...EMPTY_PROFILE,
+  gradYear: 2027,
+  branch: "ECE",
+  cgpa: 8,
+  skills: ["React", "Node.js", "PostgreSQL", "TypeScript"],
+  roles: ["Full stack", "Software engineering"],
+  cities: ["Bengaluru"],
+};
+
+test("reads stated years", () => {
+  assert.deepEqual(statedYears("0-2 years of experience in Java"), { min: 0, max: 2 });
+  assert.deepEqual(statedYears("1 to 3 yrs experience"), { min: 1, max: 3 });
+  assert.equal(statedYears("5+ years experience, with 1 year experience in Go")?.min, 5);
+  assert.equal(statedYears("Our team has 15 years of experience"), null);
+  assert.equal(statedYears("A 4 year degree"), null);
+  assert.equal(statedYears("Freshers are welcome")?.min, 0);
+});
+
+test("keeps junior tech jobs and drops the rest", () => {
+  assert.equal(facts({ description: "2+ years of experience" }).minYears, 2);
+  assert.equal(facts().minYears, null, "unstated experience stays unknown, not zero");
+  for (const over of [
+    { description: "4+ years of experience" },
+    { title: "Senior Software Engineer" },
+    { title: "Software Engineer II" },
+    { title: "Software Engineer 3 - Atlas" },
+    { title: "Sales Executive" },
+    { title: "Enterprise Sales Specialist, Document AI" },
+    { title: "Product Manager Gen AI" },
+    { title: "Data Analyst - Finance" },
+    { title: "Mechanical Engineer" },
+    { title: "Engineering Manager" },
+    { location: "London" },
+    { location: "Indiana, USA" },
+    { location: "Remote, US" },
+  ]) {
+    assert.equal(extract(raw(over)), null, JSON.stringify(over));
+  }
+});
+
+test("finds roles, level and place", () => {
+  assert.deepEqual(facts({ title: "Full Stack Developer" }).roles, ["Full stack"]);
+  assert.deepEqual(facts({ title: "AI Engineer" }).roles, ["AI and ML"]);
+  assert.deepEqual(facts({ title: "Graduate Engineer Trainee" }).roles, ["Software engineering"]);
+  assert.equal(facts({ title: "Graduate Engineer Trainee" }).graduateProgram, true);
+  assert.equal(facts({ title: "SDE Intern" }).employment, "Internship");
+  assert.equal(facts({ title: "Internal Tools Developer" }).employment, "Full-time");
+  assert.deepEqual(facts({ location: "Gurugram; Bangalore" }).cities, ["Bengaluru", "Delhi NCR"]);
+  assert.equal(facts({ location: "Remote, Worldwide" }).workMode, "Remote");
+});
+
+test("reads eligibility rules", () => {
+  assert.deepEqual(graduationYears("Open to 2026 and 2027 batch"), [2026, 2027]);
+  assert.deepEqual(graduationYears("graduating between 2025 - 2027"), [2025, 2026, 2027]);
+  assert.deepEqual(graduationYears("Founded in 2021"), []);
+  const f = facts({ description: "B.Tech in CSE, IT or ECE. Minimum CGPA of 7.5. No active backlogs. Apply by 31 December 2026." });
+  assert.deepEqual(f.branches, ["CSE", "IT", "ECE"]);
+  assert.equal(f.minCgpa, 7.5);
+  assert.equal(f.noBacklogs, true);
+  assert.equal(f.deadline, "2026-12-31");
+  assert.equal(facts({ description: "Salary ₹8–12 LPA" }).salary, "₹8–12 LPA");
+  assert.equal(facts({ description: "GPA 3.5/4.0" }).minCgpa, null);
+});
+
+test("splits required and preferred skills", () => {
+  const f = facts({ description: "Requirements\n• React and SQL\n\nNice to have\n• AWS\n• React\n" });
+  assert.deepEqual(f.skills, ["SQL", "React"]);
+  assert.deepEqual(f.preferredSkills, ["AWS"]);
+  assert.deepEqual(skillsIn("JavaScript"), ["JavaScript"]);
+  assert.deepEqual(skillsIn("react to change, go to market"), []);
+});
+
+test("decodes double-escaped HTML", () => {
+  assert.equal(htmlToText("&lt;p&gt;0&amp;ndash;2 years&lt;/p&gt;"), "0–2 years");
+});
+
+test("gives one of three verdicts", () => {
+  const verdict = (description: string, title?: string) =>
+    eligibility(facts({ description, ...(title && { title }) }), me).verdict;
+  assert.equal(verdict("0-1 years experience. 2027 batch. B.Tech ECE or CSE."), "Eligible");
+  assert.equal(verdict("0-1 years experience. 2025 batch only."), "Not eligible");
+  assert.equal(verdict("3+ years of experience"), "Not eligible");
+  assert.equal(verdict("1+ years of experience"), "Unknown", "within the stretch range");
+  assert.equal(verdict("B.Tech in Computer Science"), "Unknown", "branch not listed is not a no");
+  assert.equal(verdict("A great team"), "Unknown");
+  assert.equal(verdict("0 years experience. CGPA of 8.5 required"), "Not eligible");
+});
+
+test("scores better fits higher and explains gaps", () => {
+  const now = new Date("2026-12-21T00:00:00Z");
+  const at = { postedAt: new Date("2026-12-20T00:00:00Z"), firstSeenAt: now };
+  const good = match({ ...facts({ title: "Full Stack Developer", description: "0-1 years experience. React, Node.js, SQL. 2027 batch" }), ...at }, me, now);
+  const poor = match({ ...facts({ title: "QA Engineer", location: "Pune", description: "3 years experience. Selenium, Java" }), ...at }, me, now);
+  assert.equal(good.score, 100);
+  assert.ok(poor.score < 40, String(poor.score));
+  assert.deepEqual(poor.missing, ["Java", "Selenium"]);
+});
+
+const RESUME = `# Name
+mail
+
+## Skills
+- **Languages:** C++, JavaScript, Python
+
+## Projects
+### Site | 2025
+- Styled pages with CSS
+- Built the API in Node.js
+### Search | 2026
+- Wrote Python workers
+- Stored vectors in ChromaDB
+
+## Experience
+### Intern | 2025
+- Used React`;
+
+test("tailoring reorders the resume without adding or losing a line", () => {
+  const job = { skills: ["Python", "Vector databases", "ChromaDB"], preferredSkills: [] };
+  const out = tailor(RESUME, job);
+  assert.ok(out.indexOf("### Search") < out.indexOf("### Site"));
+  assert.match(out, /Languages:\*\* Python, C\+\+, JavaScript/);
+  const words = (s: string) => s.split(/[\s,]+/).filter(Boolean).sort();
+  assert.deepEqual(words(out), words(RESUME));
+});
+
+test("coverage separates honest additions from real gaps", () => {
+  const c = coverage(RESUME, { skills: ["React", "PostgreSQL", "AWS"], preferredSkills: [] }, me.skills);
+  assert.deepEqual(c, { named: ["React"], addable: ["PostgreSQL"], gaps: ["AWS"] });
+});

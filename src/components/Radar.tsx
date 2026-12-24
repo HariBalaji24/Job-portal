@@ -1,140 +1,136 @@
 "use client";
 
-import type { MouseEvent } from "react";
-import { hoursBetween } from "@/lib/format";
-import { CATEGORIES, type Category, type Job } from "@/lib/types";
+import Link from "next/link";
+import { useState, type MouseEvent } from "react";
+import type { Role } from "@/lib/types";
 
-const R = 200;
-// Distance from the centre is time since posting.
-const RINGS = [
-  { hours: 24, r: 62, label: "1 day" },
-  { hours: 24 * 7, r: 116, label: "1 week" },
-  { hours: 24 * 30, r: 162, label: "1 month" },
-  { hours: 24 * 90, r: R, label: "3 months" },
+export type Blip = {
+  id: number;
+  title: string;
+  companyName: string;
+  place: string;
+  level: string;
+  score: number;
+  role: Role;
+  internship: boolean;
+};
+
+const SECTORS: { name: string; roles: Role[] }[] = [
+  { name: "Web and mobile", roles: ["Full stack", "Frontend", "Backend", "Mobile"] },
+  { name: "Software", roles: ["Software engineering"] },
+  { name: "AI and ML", roles: ["AI and ML"] },
+  { name: "Data", roles: ["Data"] },
+  { name: "Cloud and security", roles: ["DevOps and cloud", "Security"] },
+  { name: "Testing and support", roles: ["QA and testing", "Tech support"] },
 ];
-const SECTOR = 360 / CATEGORIES.length;
+const ANGLE = 360 / SECTORS.length;
+const R = 200;
+const RINGS = [90, 70, 50, 30];
 
-function hash(s: string) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return (h >>> 0) / 2 ** 32;
-}
+/** Closer to the centre is a better match. */
+const radius = (score: number) => Math.min(R - 8, 20 + ((100 - Math.max(score, 20)) / 80) * (R - 20));
 
 function point(angle: number, r: number) {
   const a = ((angle - 90) * Math.PI) / 180;
-  // Rounded so server and browser render identical markup.
+  // Rounded so the server and the browser produce identical markup.
   return { x: +(Math.cos(a) * r).toFixed(1), y: +(Math.sin(a) * r).toFixed(1) };
 }
 
-function place(job: Job, fetchedAt: string) {
-  const hours = hoursBetween(job.postedAt, fetchedAt);
-  let inner = { hours: 0, r: 18 };
-  let r = R - 6;
-  for (const ring of RINGS) {
-    if (hours <= ring.hours) {
-      r = inner.r + ((hours - inner.hours) / (ring.hours - inner.hours)) * (ring.r - inner.r);
-      break;
-    }
-    inner = ring;
-  }
-  const sector = CATEGORIES.indexOf(job.category);
-  return point(sector * SECTOR + 6 + hash(job.id) * (SECTOR - 12), Math.min(r, R - 6));
+function place(blip: Blip) {
+  const sector = SECTORS.findIndex((s) => s.roles.includes(blip.role));
+  // The golden ratio spreads neighbouring ids evenly across the sector.
+  const spread = (blip.id * 0.618034) % 1;
+  return point(sector * ANGLE + 6 + spread * (ANGLE - 12), radius(blip.score));
 }
 
-type Props = {
-  jobs: Job[];
-  fetchedAt: string;
-  selectedId: string | null;
-  category: Category | "";
-  onSelect: (job: Job) => void;
-  onCategory: (category: Category | "") => void;
-};
+export function Radar({ blips }: { blips: Blip[] }) {
+  const [selected, setSelected] = useState<Blip | null>(blips[0] ?? null);
 
-export function Radar({ jobs, fetchedAt, selectedId, category, onSelect, onCategory }: Props) {
   // Marks can overlap, so a tap picks the nearest one instead of the topmost.
-  // Handled while capturing, so a tap on a mark does not also pick a field.
   function pickNearest(e: MouseEvent<SVGSVGElement>) {
     const matrix = e.currentTarget.getScreenCTM();
     if (!matrix) return;
     const tap = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
-    let nearest: Job | null = null;
-    let best = 14;
-    for (const job of jobs) {
-      const { x, y } = place(job, fetchedAt);
+    let nearest: Blip | null = null;
+    let best = 22;
+    for (const blip of blips) {
+      const { x, y } = place(blip);
       const distance = Math.hypot(x - tap.x, y - tap.y);
-      if (distance < best) [nearest, best] = [job, distance];
+      if (distance < best) [nearest, best] = [blip, distance];
     }
-    if (nearest) {
-      e.stopPropagation();
-      onSelect(nearest);
-    }
+    if (nearest) setSelected(nearest);
   }
 
   return (
-    // The job list next to the radar is the keyboard and screen reader route.
-    <svg viewBox="-250 -232 500 464" className="block w-full select-none" aria-hidden="true" onClickCapture={pickNearest}>
-      <circle r={R} className="fill-deep" />
-      {CATEGORIES.map((c, i) => {
-        const a = point(i * SECTOR, R);
-        const b = point((i + 1) * SECTOR, R);
-        return (
-          <path
-            key={c}
-            d={`M0 0L${a.x} ${a.y}A${R} ${R} 0 0 1 ${b.x} ${b.y}Z`}
-            className={`cursor-pointer stroke-white/20 ${c === category ? "fill-white/15" : "fill-transparent hover:fill-white/5"}`}
-            onClick={() => onCategory(c === category ? "" : c)}
-          />
-        );
-      })}
-      {RINGS.map((ring) => (
-        <g key={ring.label} className="pointer-events-none">
-          <circle r={ring.r} className="fill-none stroke-white/30" />
-          <text y={-ring.r + 13} textAnchor="middle" className="fill-white/80 text-[11px]">
-            {ring.label}
-          </text>
-        </g>
-      ))}
-      <path
-        d={`M0 0L${point(-40, R).x} ${point(-40, R).y}A${R} ${R} 0 0 1 0 ${-R}Z`}
-        className="sweep pointer-events-none fill-ice/50"
-      />
-      {CATEGORIES.map((c, i) => {
-        const mid = (i + 0.5) * SECTOR;
-        const flip = mid > 90 && mid < 270;
-        const [from, to] = flip ? [mid + SECTOR / 2, mid - SECTOR / 2] : [mid - SECTOR / 2, mid + SECTOR / 2];
-        const r = flip ? R + 20 : R + 9;
-        const a = point(from, r);
-        const b = point(to, r);
-        return (
-          <g key={c}>
-            <path id={`arc-${i}`} d={`M${a.x} ${a.y}A${r} ${r} 0 0 ${flip ? 0 : 1} ${b.x} ${b.y}`} fill="none" />
-            <text
-              className={`cursor-pointer fill-ink text-[15px] ${c === category ? "font-bold" : "font-medium"}`}
-              onClick={() => onCategory(c === category ? "" : c)}
-            >
-              <textPath href={`#arc-${i}`} startOffset="50%" textAnchor="middle">
-                {c}
-              </textPath>
+    <div>
+      {/* The ranked list beside the radar is the keyboard and screen reader route. */}
+      <svg viewBox="-232 -232 464 464" className="block w-full cursor-pointer select-none" aria-hidden="true" onClick={pickNearest}>
+        <circle r={R} className="fill-disc" />
+        {SECTORS.map((s, i) => {
+          const edge = point(i * ANGLE, R);
+          return <path key={s.name} d={`M0 0L${edge.x} ${edge.y}`} className="stroke-white/25" />;
+        })}
+        {RINGS.map((score) => (
+          <g key={score}>
+            <circle r={radius(score)} className="fill-none stroke-white/25" />
+            <text y={-radius(score) + 13} textAnchor="middle" className="fill-white/80 text-[11px]">
+              {score}
             </text>
           </g>
-        );
-      })}
-      {jobs.map((job) => {
-        const { x, y } = place(job, fetchedAt);
-        const selected = job.id === selectedId;
-        return (
-          <g key={job.id} className="cursor-pointer">
-            <title>{`${job.title}, ${job.company}`}</title>
-            {selected && <circle cx={x} cy={y} r={10} className="fill-none stroke-white" strokeWidth={2} />}
-            {/* Shape as well as colour separates internships from jobs. */}
-            {job.internship ? (
-              <circle cx={x} cy={y} r={5} className="fill-mango" />
-            ) : (
-              <rect x={x - 4.5} y={y - 4.5} width={9} height={9} className="fill-ice" />
-            )}
-          </g>
-        );
-      })}
-    </svg>
+        ))}
+        <path d={`M0 0L${point(-40, R).x} ${point(-40, R).y}A${R} ${R} 0 0 1 0 ${-R}Z`} className="sweep fill-[#8fd3ff]/50" />
+        {SECTORS.map((s, i) => {
+          const mid = (i + 0.5) * ANGLE;
+          const flip = mid > 90 && mid < 270;
+          const [from, to] = flip ? [mid + ANGLE / 2, mid - ANGLE / 2] : [mid - ANGLE / 2, mid + ANGLE / 2];
+          const r = flip ? R + 20 : R + 9;
+          const a = point(from, r);
+          const b = point(to, r);
+          return (
+            <g key={s.name}>
+              <path id={`arc-${i}`} d={`M${a.x} ${a.y}A${r} ${r} 0 0 ${flip ? 0 : 1} ${b.x} ${b.y}`} fill="none" />
+              <text className="fill-ink text-[15px] font-medium">
+                <textPath href={`#arc-${i}`} startOffset="50%" textAnchor="middle">
+                  {s.name}
+                </textPath>
+              </text>
+            </g>
+          );
+        })}
+        {blips.map((blip) => {
+          const { x, y } = place(blip);
+          return (
+            <g key={blip.id} data-blip={blip.id}>
+              {blip.id === selected?.id && <circle cx={x} cy={y} r={10} className="fill-none stroke-white" strokeWidth={2} />}
+              {/* Shape as well as colour separates internships from jobs. */}
+              {blip.internship ? (
+                <circle cx={x} cy={y} r={5} fill="#ffbf2b" />
+              ) : (
+                <rect x={x - 4.5} y={y - 4.5} width={9} height={9} fill="#8fd3ff" />
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      <p className="flex justify-center gap-6 text-mute">
+        <span className="flex items-center gap-2">
+          <span className="size-3 rounded-full bg-mango ring-1 ring-ink" /> Internship
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="size-3 bg-ice ring-1 ring-ink" /> Job
+        </span>
+      </p>
+      {selected && (
+        <Link href={`/jobs/${selected.id}`} aria-live="polite" className="mt-3 flex items-center gap-4 rounded-md bg-paper px-4 py-3 hover:underline">
+          <span className="heading">{selected.score}</span>
+          <span className="min-w-0">
+            <span className="block leading-tight font-semibold">{selected.title}</span>
+            <span className="text-mute">
+              {selected.companyName}, {selected.place}. {selected.level}
+            </span>
+          </span>
+        </Link>
+      )}
+    </div>
   );
 }

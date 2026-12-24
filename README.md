@@ -1,23 +1,43 @@
-# Fresher Radar
+# CareerRadar
 
-Jobs and internships in India for people with 0 to 3 years of experience, read from company job boards and linked to the original posting.
+A private, single-user job search app. It reads company job boards through their public APIs, keeps junior tech openings in India or open to remote applicants there, checks them against your profile, and tracks your applications.
 
 ## Run it
 
+You need Node 22.18 or later and a Postgres database.
+
 ```
 npm install
+cp .env.example .env.local   # then fill in both values
+npm run db:migrate           # reads DATABASE_URL from the shell
+npm run collect              # reads .env.local
 npm run dev
-npm test
 ```
 
-No API keys or database needed.
+`npm test` runs the tests. They use an in-memory database and no network.
 
 ## How it works
 
-- `src/lib/companies.ts`: the company boards to scan (Greenhouse, Lever, Ashby). Add companies here.
-- `src/lib/sources.ts`: fetches the boards. The home page is rebuilt at most every 30 minutes.
-- `src/lib/classify.ts`: keeps openings in India that ask for 3 years or less, and picks out city, field and skills.
-- `src/lib/store.ts`: saved jobs, application status and skills, kept in the browser's localStorage.
-- `src/lib/sample.ts`: invented listings, shown with a notice when no board can be reached in development or at build time.
+| Part | Where |
+| --- | --- |
+| Company list | `src/collect/companies.ts`, plus any you add on the Sources page |
+| Job board APIs | `src/collect/providers.ts` |
+| Storing and closing jobs | `src/collect/collect.ts` |
+| Reading facts from a posting | `src/lib/extract.ts`, `src/lib/skills.ts` |
+| Eligibility and match score | `src/lib/match.ts` |
+| Resume tailoring | `src/lib/tailor.ts` |
+| Tables | `src/db/schema.ts`. Run `npm run db:generate` after a change |
 
-A posting that states no years of experience is kept only if its title says intern, trainee, graduate, junior or similar.
+Rules it follows:
+
+- A job closes after two full responses in a row without it. A failed fetch never closes a job.
+- Salary, batch, CGPA and deadline show only when the posting states them.
+- "Not eligible" needs a stated rule that you do not meet. Anything unclear is marked for you to check.
+- Tailoring only reorders your resume. It cannot add a claim.
+- It never submits an application.
+
+Your profile, resume and applications live only in the database. Keep them out of this repository.
+
+## Schedule
+
+`.github/workflows/collect.yml` collects every 3 hours once the repository has a `DATABASE_URL` secret. GitHub pauses schedules in a public repository after 60 days without a commit. You can turn it back on from the Actions tab.

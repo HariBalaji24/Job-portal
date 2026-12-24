@@ -1,0 +1,137 @@
+import { and, eq, gte, isNull, lt, notInArray, sql } from "drizzle-orm";
+import type { Db } from "../db/index.ts";
+import { fetchRuns, jobs, sources } from "../db/schema.ts";
+import { extract } from "../lib/extract.ts";
+import type { RawJob } from "../lib/types.ts";
+import { isProvider, PROVIDERS } from "./providers.ts";
+
+const MAX_DESCRIPTION = 20_000;
+const FEED_JOB_DAYS = 30;
+
+export type RunResult = {
+  source: string;
+  ok: boolean;
+  received: number;
+  kept: number;
+  added: number;
+  expired: number;
+  error: string | null;
+};
+
+type Source = typeof sources.$inferSelect;
+type Fetcher = (source: Source) => Promise<{ jobs: RawJob[]; complete: boolean }>;
+
+const fetchSource: Fetcher = async (source) => {
+  if (!isProvider(source.provider)) throw new Error(`Unknown provider "${source.provider}"`);
+  const provider = PROVIDERS[source.provider];
+  return { jobs: await provider.fetch(source.token, source.company), complete: provider.complete };
+};
+
+/** Columns an existing row takes from the new posting. */
+const REFRESHED = [
+  "title", "companyName", "url", "location", "description", "roles", "employment", "workMode", "cities",
+  "graduateProgram", "minYears", "maxYears", "skills", "preferredSkills", "gradYears", "branches",
+  "openToRelatedBranches", "minCgpa", "noBacklogs", "salary", "deadline", "postedAt",
+] as const;
+
+async function store(db: Db, source: Source, raws: RawJob[], complete: boolean) {
+  const rows = new Map<string, typeof jobs.$inferInsert>();
+  for (const raw of raws) {
+    const facts = extract(raw);
+    if (!facts || !/^https?:\/\//.test(raw.url)) continue;
+    rows.set(raw.externalId, {
+      ...facts,
+      sourceId: source.id,
+      externalId: raw.externalId,
+      title: raw.title.trim(),
+      companyName: raw.company,
+      url: raw.url,
+      location: raw.location,
+      // Postgres text cannot hold NUL characters.
+      description: raw.description.replaceAll("\0", "").slice(0, MAX_DESCRIPTION),
+      postedAt: raw.postedAt ? new Date(raw.postedAt) : null,
+    });
+  }
+
+  return db.transaction(async (tx) => {
+    let added = 0;
+    const values = [...rows.values()];
+    for (let i = 0; i < values.length; i += 100) {
+      const written = await tx
+        .insert(jobs)
+        .values(values.slice(i, i + 100))
+        .onConflictDoUpdate({
+          target: [jobs.sourceId, jobs.externalId],
+          set: {
+            ...Object.fromEntries(REFRESHED.map((key) => [key, sql.raw(`excluded."${jobs[key].name}"`)])),
+            lastVerifiedAt: sql`now()`,
+            missedRuns: 0,
+            expiredAt: null,
+          },
+        })
+        .returning({ isNew: sql<boolean>`(xmax = 0)` });
+      added += written.filter((r) => r.isNew).length;
+    }
+
+    const open = and(eq(jobs.sourceId, source.id), isNull(jobs.expiredAt));
+    let closed;
+    if (complete) {
+      // Closed after two full responses in a row without it.
+      const seen = [...rows.keys()];
+      await tx
+        .update(jobs)
+        .set({ missedRuns: sql`${jobs.missedRuns} + 1` })
+        .where(seen.length ? and(open, notInArray(jobs.externalId, seen)) : open);
+      closed = gte(jobs.missedRuns, 2);
+    } else {
+      closed = lt(jobs.lastVerifiedAt, sql`now() - make_interval(days => ${FEED_JOB_DAYS})`);
+    }
+    const expired = await tx
+      .update(jobs)
+      .set({ expiredAt: sql`now()` })
+      .where(and(open, closed))
+      .returning({ id: jobs.id });
+    return { kept: values.length, added, expired: expired.length };
+  });
+}
+
+export async function collectSource(db: Db, source: Source, fetcher: Fetcher = fetchSource): Promise<RunResult> {
+  const started = Date.now();
+  const result: RunResult = {
+    source: source.company, ok: false, received: 0, kept: 0, added: 0, expired: 0, error: null,
+  };
+  try {
+    const { jobs: raws, complete } = await fetcher(source);
+    result.received = raws.length;
+    Object.assign(result, await store(db, source, raws, complete), { ok: true });
+  } catch (e) {
+    result.error = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+  }
+  // Drizzle ignores the extra "source" name.
+  await db.insert(fetchRuns).values({ ...result, sourceId: source.id, startedAt: new Date(started), ms: Date.now() - started });
+  await db
+    .update(sources)
+    .set(
+      result.ok
+        ? { lastSuccessAt: new Date(), lastError: null, failures: 0 }
+        : { lastError: result.error, failures: sql`${sources.failures} + 1` },
+    )
+    .where(eq(sources.id, source.id));
+  return result;
+}
+
+export async function collectAll(db: Db, onResult?: (r: RunResult) => void): Promise<RunResult[]> {
+  const queue = await db.select().from(sources).where(eq(sources.enabled, true)).orderBy(sources.id);
+  const results: RunResult[] = [];
+  await Promise.all(
+    Array.from({ length: 5 }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const result = await collectSource(db, next);
+        results.push(result);
+        onResult?.(result);
+      }
+    }),
+  );
+  await db.delete(fetchRuns).where(lt(fetchRuns.startedAt, sql`now() - interval '30 days'`));
+  return results;
+}

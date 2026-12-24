@@ -1,0 +1,123 @@
+import { sql, type SQL } from "drizzle-orm";
+import {
+  boolean, customType, date, index, integer, jsonb, pgTable, real, serial, text, timestamp, unique,
+} from "drizzle-orm/pg-core";
+import type { Employment, Profile, Role, Status, WorkMode } from "../lib/types.ts";
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+const at = (name: string) => timestamp(name, { withTimezone: true });
+const list = (name: string) => text(name).array().notNull().default(sql`'{}'::text[]`);
+
+// Row level security is on with no policies, so Supabase's public API can read
+// nothing. The app connects as the table owner, which is not restricted.
+
+/** One company board or job feed that the collector reads. */
+export const sources = pgTable(
+  "sources",
+  {
+    id: serial("id").primaryKey(),
+    provider: text("provider").notNull(),
+    token: text("token").notNull(),
+    company: text("company").notNull(),
+    companyType: text("company_type"),
+    enabled: boolean("enabled").notNull().default(true),
+    lastSuccessAt: at("last_success_at"),
+    lastError: text("last_error"),
+    failures: integer("failures").notNull().default(0),
+  },
+  (t) => [unique("sources_provider_token").on(t.provider, t.token)],
+).enableRLS();
+
+export const fetchRuns = pgTable(
+  "fetch_runs",
+  {
+    id: serial("id").primaryKey(),
+    sourceId: integer("source_id").notNull().references(() => sources.id, { onDelete: "cascade" }),
+    startedAt: at("started_at").notNull().defaultNow(),
+    ms: integer("ms").notNull(),
+    ok: boolean("ok").notNull(),
+    received: integer("received").notNull().default(0),
+    kept: integer("kept").notNull().default(0),
+    added: integer("added").notNull().default(0),
+    expired: integer("expired").notNull().default(0),
+    error: text("error"),
+  },
+  (t) => [index("fetch_runs_source_started").on(t.sourceId, t.startedAt)],
+).enableRLS();
+
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: serial("id").primaryKey(),
+    sourceId: integer("source_id").notNull().references(() => sources.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    title: text("title").notNull(),
+    companyName: text("company_name").notNull(),
+    url: text("url").notNull(),
+    location: text("location").notNull(),
+    description: text("description").notNull(),
+
+    roles: list("roles").$type<Role[]>(),
+    employment: text("employment").$type<Employment>().notNull(),
+    workMode: text("work_mode").$type<WorkMode>(),
+    cities: list("cities"),
+    graduateProgram: boolean("graduate_program").notNull(),
+    minYears: integer("min_years"),
+    maxYears: integer("max_years"),
+    skills: list("skills"),
+    preferredSkills: list("preferred_skills"),
+    gradYears: integer("grad_years").array().notNull().default(sql`'{}'::integer[]`),
+    branches: list("branches"),
+    openToRelatedBranches: boolean("open_to_related_branches").notNull(),
+    minCgpa: real("min_cgpa"),
+    noBacklogs: boolean("no_backlogs").notNull(),
+    salary: text("salary"),
+    deadline: date("deadline", { mode: "string" }),
+
+    postedAt: at("posted_at"),
+    firstSeenAt: at("first_seen_at").notNull().defaultNow(),
+    lastVerifiedAt: at("last_verified_at").notNull().defaultNow(),
+    missedRuns: integer("missed_runs").notNull().default(0),
+    expiredAt: at("expired_at"),
+    search: tsvector("search")
+      .notNull()
+      .generatedAlwaysAs(
+        (): SQL =>
+          sql`setweight(to_tsvector('english', ${jobs.title} || ' ' || ${jobs.companyName}), 'A') || to_tsvector('english', ${jobs.description})`,
+      ),
+  },
+  (t) => [
+    unique("jobs_source_external").on(t.sourceId, t.externalId),
+    index("jobs_search").using("gin", t.search),
+  ],
+).enableRLS();
+
+/** A job you saved or applied to. */
+export const applications = pgTable("applications", {
+  jobId: integer("job_id").primaryKey().references(() => jobs.id, { onDelete: "restrict" }),
+  status: text("status").$type<Status>().notNull(),
+  appliedOn: date("applied_on", { mode: "string" }),
+  nextStep: text("next_step").notNull().default(""),
+  nextStepOn: date("next_step_on", { mode: "string" }),
+  notes: text("notes").notNull().default(""),
+  /** The tailored resume used for this job. */
+  resume: text("resume"),
+  updatedAt: at("updated_at").notNull().defaultNow(),
+}).enableRLS();
+
+export const statusHistory = pgTable(
+  "status_history",
+  {
+    id: serial("id").primaryKey(),
+    jobId: integer("job_id").notNull().references(() => applications.jobId, { onDelete: "cascade" }),
+    status: text("status").$type<Status>().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("status_history_job").on(t.jobId)],
+).enableRLS();
+
+/** A single row, because the app has a single user. */
+export const profile = pgTable("profile", {
+  id: integer("id").primaryKey().default(1),
+  data: jsonb("data").$type<Profile>().notNull(),
+}).enableRLS();

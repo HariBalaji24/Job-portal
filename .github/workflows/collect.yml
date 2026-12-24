@@ -1,0 +1,35 @@
+name: Collect jobs
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check that the database is set up
+        id: ready
+        run: |
+          if [ -n "$DATABASE_URL" ]; then echo "yes=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Add the DATABASE_URL secret to start collecting jobs."; fi
+      - if: steps.ready.outputs.yes
+        uses: actions/checkout@v4
+      - if: steps.ready.outputs.yes
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.ready.outputs.yes
+        run: npm ci && npm run db:migrate && npm run collect

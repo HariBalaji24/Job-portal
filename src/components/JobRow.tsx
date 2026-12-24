@@ -1,66 +1,50 @@
-import { ageLabel, hoursBetween, levelLabel, placeLabel } from "@/lib/format";
-import type { Job } from "@/lib/types";
+import Link from "next/link";
+import { ago, experienceLabel, inDays, placeLabel } from "@/lib/format";
+import type { JobItem } from "@/lib/queries";
+import { postedTime } from "@/lib/filters";
+import { TrackButton } from "./TrackButton";
 
-type Props = {
-  job: Job;
-  now: string;
-  mySkills: string[];
-  saved: boolean;
-  onToggleSave: (job: Job) => void;
-};
+const VERDICT = { Eligible: "text-good", Unknown: "text-mute", "Not eligible": "text-bad" };
+const VERDICT_LABEL = { Eligible: "Eligible", Unknown: "Check eligibility", "Not eligible": "Not eligible" };
 
-export function JobRow({ job, now, mySkills, saved, onToggleSave }: Props) {
-  const have = job.skills.filter((s) => mySkills.includes(s));
+export function JobRow({ job }: { job: JobItem }) {
+  const total = job.have.length + job.missing.length;
   return (
-    <article className="flex flex-wrap items-start gap-x-6 gap-y-3 py-4">
-      <div className="min-w-0 flex-1 basis-72">
-        <h3 className="text-xl leading-tight font-semibold">{job.title}</h3>
-        <p className="mt-1">
-          {job.company}, <span className="text-mute">{placeLabel(job)}</span>
-        </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-4 text-mute">
-          <span className={job.internship ? "rounded-sm bg-mango px-1.5 font-medium text-ink" : "font-medium text-ink"}>
-            {levelLabel(job)}
-          </span>
-          <span>{ageLabel(hoursBetween(job.postedAt, now))}</span>
-        </p>
-        {job.skills.length > 0 && (
-          <p className="mt-1 text-mute">
-            {mySkills.length > 0 && (
-              <span className="font-medium text-ink">
-                You have {have.length} of {job.skills.length} skills:{" "}
-              </span>
-            )}
-            {job.skills.map((s, i) => (
-              <span key={s}>
-                {i > 0 && ", "}
-                <span className={have.includes(s) ? "font-semibold text-ink" : ""}>{s}</span>
-              </span>
-            ))}
+    <article className="flex gap-4 py-4">
+      <p className="w-11 shrink-0 text-center" aria-label={`Match score ${job.score} out of 100`}>
+        <span className="block text-3xl leading-none font-bold [font-stretch:80%]">{job.score}</span>
+        <span className="text-sm text-mute">match</span>
+      </p>
+      <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0 basis-80 grow">
+          <h3 className="text-xl leading-tight font-semibold">
+            <Link href={`/jobs/${job.id}`} className="underline-offset-4 hover:underline">
+              {job.title}
+            </Link>
+          </h3>
+          <p className="mt-0.5">
+            {job.companyName}, <span className="text-mute">{placeLabel(job)}</span>
           </p>
-        )}
-      </div>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          aria-pressed={saved}
-          aria-label={`${saved ? "Unsave" : "Save"} ${job.title} at ${job.company}`}
-          onClick={() => onToggleSave(job)}
-          className="min-h-11 cursor-pointer rounded-md border border-deep px-4 font-medium hover:bg-sky aria-pressed:bg-ice"
-        >
-          {saved ? "Saved" : "Save"}
-        </button>
-        {job.url && (
-          <a
-            href={job.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`View ${job.title} at ${job.company} (opens in a new tab)`}
-            className="flex min-h-11 items-center rounded-md bg-deep px-4 font-medium text-white hover:bg-ink"
-          >
-            View and apply
-          </a>
-        )}
+          <p className="mt-1 flex flex-wrap items-center gap-x-4 text-mute">
+            <span className={job.employment === "Internship" ? "rounded-sm bg-mango px-1.5 font-medium text-[#16204a]" : "text-ink"}>
+              {experienceLabel(job)}
+            </span>
+            <span className={`font-medium ${VERDICT[job.verdict]}`}>{VERDICT_LABEL[job.verdict]}</span>
+            {job.gradYears.length > 0 && <span>{job.gradYears.join(", ")} graduates</span>}
+            {job.salary && <span>{job.salary}</span>}
+            <span>{ago(new Date(postedTime(job)))}</span>
+            {job.deadline && <span className="font-medium text-ink">Closes {inDays(job.deadline)}</span>}
+          </p>
+          {total > 0 && (
+            <p className="mt-1 text-mute">
+              <span className="text-ink">
+                {job.have.length} of {total} skills
+              </span>
+              {job.missing.length > 0 && `. Missing ${job.missing.slice(0, 4).join(", ")}${job.missing.length > 4 ? ` and ${job.missing.length - 4} more` : ""}`}
+            </p>
+          )}
+        </div>
+        <TrackButton jobId={job.id} status={job.status} name={`${job.title} at ${job.companyName}`} />
       </div>
     </article>
   );

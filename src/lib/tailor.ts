@@ -1,0 +1,100 @@
+import { hasSkill } from "./match.ts";
+import { skillsIn } from "./skills.ts";
+
+/**
+ * Tailors a Markdown resume to one posting by reordering what is already
+ * there. It never adds a word, so it cannot claim something untrue.
+ *
+ * Expected shape:
+ *   # Name
+ *   contact line
+ *   ## Section
+ *   ### Entry | dates
+ *   - bullet
+ */
+type Entry = { head: string[]; bullets: string[] };
+type Section = { title: string; intro: string[]; entries: Entry[]; bullets: string[] };
+
+const isBullet = (line: string) => /^\s*[-*•]\s+/.test(line);
+
+function parse(markdown: string) {
+  const header: string[] = [];
+  const sections: Section[] = [];
+  for (const line of markdown.replace(/\r/g, "").split("\n")) {
+    const section = sections.at(-1);
+    if (/^##\s/.test(line)) sections.push({ title: line, intro: [], entries: [], bullets: [] });
+    else if (!section) header.push(line);
+    else if (/^###\s/.test(line)) section.entries.push({ head: [line], bullets: [] });
+    else {
+      const entry = section.entries.at(-1);
+      if (isBullet(line)) (entry ?? section).bullets.push(line);
+      else if (line.trim()) (entry?.head ?? section.intro).push(line);
+    }
+  }
+  return { header, sections };
+}
+
+const relevance = (text: string, wanted: string[]) => skillsIn(text).filter((s) => wanted.includes(s)).length;
+
+/** Stable sort, so equally relevant lines keep the order you wrote them in. */
+const byRelevance = <T>(items: T[], text: (item: T) => string, wanted: string[]) =>
+  items
+    .map((item) => ({ item, score: relevance(text(item), wanted) }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ item }) => item);
+
+/** "- Languages: C++, Python" becomes "- Languages: Python, C++" for a Python job. */
+function reorderInline(line: string, wanted: string[]) {
+  const m = line.match(/^(\s*[-*•]\s+(?:\*\*)?[^:]+:(?:\*\*)?\s*)(.+)$/);
+  if (!m || /\([^)]*,/.test(m[2])) return line;
+  return m[1] + byRelevance(m[2].split(/,\s*/), (s) => s, wanted).join(", ");
+}
+
+export function tailor(resume: string, job: { skills: string[]; preferredSkills: string[] }) {
+  const wanted = [...job.skills, ...job.preferredSkills];
+  const { header, sections } = parse(resume);
+  const out = [...header];
+  for (const s of sections) {
+    const isSkills = /skill/i.test(s.title);
+    // Jobs stay in date order. Only projects are reordered as whole entries.
+    const isProjects = /project/i.test(s.title);
+    const entries = isProjects
+      ? byRelevance(s.entries, (e) => [...e.head, ...e.bullets].join(" "), wanted)
+      : s.entries;
+    out.push(s.title, ...s.intro);
+    out.push(...byRelevance(s.bullets, (b) => b, wanted).map((b) => (isSkills ? reorderInline(b, wanted) : b)));
+    for (const e of entries) out.push(...e.head, ...byRelevance(e.bullets, (b) => b, wanted));
+    out.push("");
+  }
+  return out.join("\n").trim();
+}
+
+/** Which of the posting's skills the resume names, and which it leaves out. */
+export function coverage(resume: string, job: { skills: string[]; preferredSkills: string[] }, mySkills: string[]) {
+  const wanted = [...job.skills, ...job.preferredSkills];
+  const named = skillsIn(resume);
+  const absent = wanted.filter((s) => !named.includes(s));
+  return {
+    named: wanted.filter((s) => named.includes(s)),
+    // You have these, so naming them is honest.
+    addable: absent.filter((s) => hasSkill(s, mySkills)),
+    gaps: absent.filter((s) => !hasSkill(s, mySkills)),
+  };
+}
+
+/** For pasting into Claude, which can rewrite the wording at no extra cost. */
+export function claudePrompt(resume: string, job: { title: string; companyName: string; description: string }) {
+  return `Tailor my resume for the job below.
+
+Rules:
+- Use only facts that are in my resume. Do not invent skills, numbers, employers or dates.
+- Reword bullets to use the posting's terms where they truthfully describe what I did.
+- Put the most relevant projects and bullets first. Keep it to one page.
+- Return the full resume in the same Markdown format, then list the requirements I do not meet.
+
+JOB: ${job.title} at ${job.companyName}
+${job.description.slice(0, 8000)}
+
+MY RESUME:
+${resume}`;
+}
