@@ -1,19 +1,23 @@
-import { htmlToText } from "../lib/extract.ts";
+import { extract, htmlToText } from "../lib/extract.ts";
 import type { RawJob, WorkMode } from "../lib/types.ts";
 
 type Provider = {
   label: string;
-  /** Reads the board name out of a careers page link. */
-  tokenFrom: (url: URL) => string | null;
+  /** Reads the board name out of a careers page link. Job feeds have none. */
+  tokenFrom?: (url: URL) => string | null;
   /**
-   * True when a response lists every open job, so a job missing from it has
-   * closed. Feeds that send only the latest jobs must say false.
+   * Unset when a response lists every open job, so a job missing from it has
+   * closed. A feed that sends only some jobs sets how many days a job stays
+   * listed after it was last seen.
    */
-  complete: boolean;
+  keepDays?: number;
+  /** The feed's terms ask for its name and a link back wherever a job shows. */
+  credit?: string;
   fetch: (token: string, company: string) => Promise<RawJob[]>;
 };
 
 const TRIES = 3;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function getJson<T>(url: string): Promise<T> {
   for (let attempt = 1; ; attempt++) {
@@ -35,8 +39,23 @@ async function getJson<T>(url: string): Promise<T> {
       failure = `${(e as Error).message}${cause ? ` (${cause})` : ""}`;
     }
     if (attempt === TRIES) throw new Error(failure);
-    await new Promise((r) => setTimeout(r, wait));
+    await sleep(wait);
   }
+}
+
+/** Runs up to `limit` tasks at a time. Any failure fails the whole fetch. */
+async function mapLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: limit }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        results[i] = await task(items[i]);
+      }
+    }),
+  );
+  return results;
 }
 
 function listOf<T>(value: T[] | undefined): T[] {
@@ -53,12 +72,17 @@ const iso = (value: string | number | null | undefined) => {
 const firstSegment = (url: URL) => url.pathname.split("/").filter(Boolean)[0] ?? null;
 
 const modeOf = (value: string | null | undefined): WorkMode | undefined =>
-  /remote/i.test(value ?? "") ? "Remote" : /hybrid/i.test(value ?? "") ? "Hybrid" : /on-?\s?site/i.test(value ?? "") ? "On-site" : undefined;
+  /remote/i.test(value ?? "")
+    ? "Remote"
+    : /hybrid/i.test(value ?? "")
+      ? "Hybrid"
+      : /on-?\s?site/i.test(value ?? "")
+        ? "On-site"
+        : undefined;
 
 export const PROVIDERS = {
   greenhouse: {
     label: "Greenhouse",
-    complete: true,
     tokenFrom: (url) =>
       /(^|\.)greenhouse\.io$/.test(url.hostname) ? (url.searchParams.get("for") ?? firstSegment(url)) : null,
     async fetch(token, company) {
@@ -86,7 +110,6 @@ export const PROVIDERS = {
   },
   lever: {
     label: "Lever",
-    complete: true,
     tokenFrom: (url) => (url.hostname === "jobs.lever.co" ? firstSegment(url) : null),
     async fetch(token, company) {
       const data = await getJson<
@@ -127,7 +150,6 @@ export const PROVIDERS = {
   },
   ashby: {
     label: "Ashby",
-    complete: true,
     tokenFrom: (url) => (url.hostname === "jobs.ashbyhq.com" ? firstSegment(url) : null),
     async fetch(token, company) {
       const data = await getJson<{
@@ -159,9 +181,231 @@ export const PROVIDERS = {
       }));
     },
   },
+  smartrecruiters: {
+    label: "SmartRecruiters",
+    tokenFrom: (url) =>
+      ["jobs.smartrecruiters.com", "careers.smartrecruiters.com"].includes(url.hostname) ? firstSegment(url) : null,
+    async fetch(token, company) {
+      type Posting = {
+        id: string;
+        name: string;
+        releasedDate?: string;
+        location?: { city?: string; country?: string; remote?: boolean; hybrid?: boolean; fullLocation?: string };
+        typeOfEmployment?: { label?: string };
+        experienceLevel?: { id?: string };
+      };
+      type Detail = {
+        postingUrl?: string;
+        jobAd?: { sections?: Record<string, { title?: string; text?: string } | undefined> };
+      };
+      const base = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(token)}/postings`;
+      const postings: Posting[] = [];
+      for (let total = 1; postings.length < total;) {
+        const page = await getJson<{ totalFound: number; content: Posting[] }>(
+          `${base}?country=in&limit=100&offset=${postings.length}`,
+        );
+        const content = listOf(page.content);
+        if (content.length === 0 && postings.length < page.totalFound) throw new Error("List ended early");
+        postings.push(...content);
+        total = page.totalFound;
+      }
+      return mapLimit(postings, 5, async (j) => {
+        const level = j.experienceLevel?.id;
+        const raw: RawJob = {
+          externalId: j.id,
+          title: j.name,
+          company,
+          url: `https://jobs.smartrecruiters.com/${token}/${j.id}`,
+          location: `${j.location?.city ?? ""}, India`,
+          description: "",
+          commitment: level === "internship" ? "Internship" : j.typeOfEmployment?.label,
+          workMode: j.location?.remote ? "Remote" : j.location?.hybrid ? "Hybrid" : undefined,
+          entryLevel: level === "internship" || level === "entry_level",
+          postedAt: iso(j.releasedDate),
+        };
+        // The description needs one more request, so ask only for likely fits.
+        if (!extract(raw)) return raw;
+        const detail = await getJson<Detail>(`${base}/${encodeURIComponent(j.id)}`);
+        const sections = detail.jobAd?.sections ?? {};
+        raw.description = ["jobDescription", "qualifications", "additionalInformation", "companyDescription"]
+          .map((key) => sections[key])
+          .filter((s) => s?.text)
+          .map((s) => `${s!.title ?? ""}\n${htmlToText(s!.text!)}`)
+          .join("\n\n");
+        raw.url = detail.postingUrl ?? raw.url;
+        return raw;
+      });
+    },
+  },
+  workable: {
+    label: "Workable",
+    tokenFrom: (url) => (url.hostname === "apply.workable.com" ? firstSegment(url) : null),
+    async fetch(token, company) {
+      const data = await getJson<{
+        jobs: {
+          title: string;
+          shortcode: string;
+          url: string;
+          employment_type?: string;
+          telecommuting?: boolean;
+          city?: string;
+          country?: string;
+          locations?: { city?: string; country?: string }[];
+          published_on?: string;
+          created_at?: string;
+          description?: string;
+          experience?: string;
+        }[];
+      }>(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(token)}?details=true`);
+      return listOf(data.jobs).map((j) => ({
+        externalId: j.shortcode,
+        title: j.title,
+        company,
+        url: j.url,
+        location: (j.locations?.length ? j.locations : [j])
+          .map((place) => [place.city, place.country].filter(Boolean).join(", "))
+          .join("; "),
+        description: htmlToText(j.description ?? ""),
+        commitment: j.employment_type,
+        workMode: j.telecommuting ? "Remote" : undefined,
+        entryLevel: /entry level|internship/i.test(j.experience ?? ""),
+        postedAt: iso(j.published_on ?? j.created_at),
+      }));
+    },
+  },
+  himalayas: {
+    label: "Himalayas",
+    credit: "Himalayas",
+    // Every run walks the whole search, so a job that is gone for 3 days has closed.
+    keepDays: 3,
+    async fetch() {
+      type Item = {
+        guid: string;
+        title: string;
+        companyName: string;
+        applicationLink: string;
+        employmentType?: string;
+        minSalary?: number | null;
+        maxSalary?: number | null;
+        currency?: string | null;
+        salaryPeriod?: string | null;
+        seniority?: string[];
+        locationRestrictions?: string[];
+        description?: string;
+        pubDate?: number;
+      };
+      const searches = ["seniority=Entry-level", "employment_type=Intern", "seniority=Mid-level&q=software+developer"];
+      const found = new Map<string, RawJob>();
+      const readSearch = async (search: string) => {
+        // Pages can be short, so only an empty page ends the list.
+        for (let page = 1; page <= 60; page++) {
+          const data = await getJson<{ jobs: Item[] }>(
+            `https://himalayas.app/jobs/api/search?country=IN&ai_training=hide&sort=recent&${search}&page=${page}`,
+          );
+          const items = listOf(data.jobs);
+          if (items.length === 0) return;
+          for (const j of items) add(j);
+          await sleep(500);
+        }
+      };
+      const add = (j: Item) => {
+        const places = j.locationRestrictions ?? [];
+        const job: RawJob = {
+          externalId: j.guid,
+          title: j.title,
+          company: j.companyName,
+          url: j.applicationLink,
+          location: places.length
+            ? places.includes("India")
+              ? "Remote, India"
+              : places.join("; ")
+            : "Remote, Worldwide",
+          description: htmlToText(j.description ?? ""),
+          commitment: j.employmentType,
+          workMode: "Remote",
+          salary: j.minSalary
+            ? `${j.currency ?? ""} ${j.minSalary.toLocaleString("en-IN")} to ${(j.maxSalary ?? j.minSalary).toLocaleString("en-IN")} ${j.salaryPeriod ?? ""}`.trim()
+            : undefined,
+          entryLevel: j.seniority?.includes("Entry-level"),
+          postedAt: iso((j.pubDate ?? 0) * 1000),
+        };
+        // A mid-level job counts only when its text states a low requirement.
+        if (job.entryLevel || job.commitment === "Intern" || extract(job)?.minYears != null) found.set(j.guid, job);
+      };
+      await Promise.all(searches.map(readSearch));
+      return [...found.values()];
+    },
+  },
+  jobicy: {
+    label: "Jobicy",
+    credit: "Jobicy",
+    keepDays: 7,
+    async fetch(region) {
+      const data = await getJson<{
+        jobs: {
+          id: number;
+          url: string;
+          jobTitle: string;
+          companyName: string;
+          jobType?: string[];
+          jobGeo?: string;
+          jobLevel?: string;
+          jobDescription?: string;
+          pubDate?: string;
+        }[];
+      }>(`https://jobicy.com/api/v2/remote-jobs?count=50&geo=${encodeURIComponent(region)}`);
+      return listOf(data.jobs).map((j) => ({
+        externalId: String(j.id),
+        title: htmlToText(j.jobTitle),
+        company: htmlToText(j.companyName),
+        url: j.url,
+        location: `Remote, ${j.jobGeo ?? ""}`,
+        description: htmlToText(j.jobDescription ?? ""),
+        commitment: j.jobType?.join(", "),
+        workMode: "Remote",
+        postedAt: iso(j.pubDate),
+      }));
+    },
+  },
+  remoteok: {
+    label: "Remote OK",
+    credit: "Remote OK",
+    keepDays: 7,
+    async fetch() {
+      const data =
+        await getJson<
+          {
+            id?: string;
+            position?: string;
+            company?: string;
+            location?: string;
+            description?: string;
+            url?: string;
+            date?: string;
+          }[]
+        >("https://remoteok.com/api");
+      // The first entry is the terms notice. A blank location means anywhere.
+      return listOf(data)
+        .filter((j) => j.id && j.position && j.url)
+        .map((j) => ({
+          externalId: j.id!,
+          title: htmlToText(j.position!),
+          company: htmlToText(j.company ?? ""),
+          url: j.url!,
+          location: `Remote, ${j.location || "Worldwide"}`,
+          description: htmlToText(j.description ?? ""),
+          workMode: "Remote",
+          postedAt: iso(j.date),
+        }));
+    },
+  },
 } satisfies Record<string, Provider>;
 
 export type ProviderName = keyof typeof PROVIDERS;
+/** The same list, seen through the shared type so optional fields can be read. */
+const ALL: Record<ProviderName, Provider> = PROVIDERS;
+export const keepDays = (name: ProviderName) => ALL[name].keepDays;
+export const creditFor = (name: string) => (isProvider(name) ? (ALL[name].credit ?? null) : null);
 export const isProvider = (name: string): name is ProviderName => Object.hasOwn(PROVIDERS, name);
 
 /** Turns a careers page link into a provider and board name. */
@@ -172,8 +416,8 @@ export function boardFromUrl(link: string): { provider: ProviderName; token: str
   } catch {
     return null;
   }
-  for (const [provider, p] of Object.entries(PROVIDERS)) {
-    const token = p.tokenFrom(url);
+  for (const [provider, p] of Object.entries(ALL)) {
+    const token = p.tokenFrom?.(url);
     if (token) return { provider: provider as ProviderName, token };
   }
   return null;

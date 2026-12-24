@@ -43,6 +43,8 @@ test("reads stated years", () => {
 test("keeps junior tech jobs and drops the rest", () => {
   assert.equal(facts({ description: "2+ years of experience" }).minYears, 2);
   assert.equal(facts().minYears, null, "unstated experience stays unknown, not zero");
+  assert.equal(facts({ entryLevel: true }).minYears, 0);
+  assert.equal(facts({ entryLevel: true, description: "2+ years of experience" }).minYears, 2, "the text beats the label");
   for (const over of [
     { description: "4+ years of experience" },
     { title: "Senior Software Engineer" },
@@ -53,6 +55,9 @@ test("keeps junior tech jobs and drops the rest", () => {
     { title: "Product Manager Gen AI" },
     { title: "Data Analyst - Finance" },
     { title: "Mechanical Engineer" },
+    { title: "IIT Delhi - Software Engineering Intern" },
+    { title: "ASC Coding Specialist" },
+    { title: "Telugu Audio Transcription QA" },
     { title: "Engineering Manager" },
     { location: "London" },
     { location: "Indiana, USA" },
@@ -115,7 +120,9 @@ test("scores better fits higher and explains gaps", () => {
   const at = { postedAt: new Date("2026-12-20T00:00:00Z"), firstSeenAt: now };
   const good = match({ ...facts({ title: "Full Stack Developer", description: "0-1 years experience. React, Node.js, SQL. 2027 batch" }), ...at }, me, now);
   const poor = match({ ...facts({ title: "QA Engineer", location: "Pune", description: "3 years experience. Selenium, Java" }), ...at }, me, now);
-  assert.equal(good.score, 100);
+  assert.ok(good.score >= 95, String(good.score));
+  const thin = match({ ...facts({ title: "Full Stack Developer", description: "0-1 years experience. React. 2027 batch" }), ...at }, me, now);
+  assert.ok(thin.score < good.score, "one matching skill is weaker evidence than several");
   assert.ok(poor.score < 40, String(poor.score));
   assert.deepEqual(poor.missing, ["Java", "Selenium"]);
 });

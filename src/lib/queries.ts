@@ -20,7 +20,7 @@ const listColumns = omit(getTableColumns(jobs), "description", "search");
 
 const listQuery = () =>
   getDb()
-    .select({ ...listColumns, companyType: sources.companyType, status: applications.status })
+    .select({ ...listColumns, provider: sources.provider, companyType: sources.companyType, status: applications.status })
     .from(jobs)
     .innerJoin(sources, eq(sources.id, jobs.sourceId))
     .leftJoin(applications, eq(applications.jobId, jobs.id));
@@ -58,7 +58,7 @@ export async function getJob(id: number) {
   await requireUser();
   if (!Number.isSafeInteger(id) || id < 1 || id > 2 ** 31 - 1) return null;
   const [row] = await getDb()
-    .select({ ...listColumns, description: jobs.description, companyType: sources.companyType, application: applications })
+    .select({ ...listColumns, description: jobs.description, provider: sources.provider, companyType: sources.companyType, application: applications })
     .from(jobs)
     .innerJoin(sources, eq(sources.id, jobs.sourceId))
     .leftJoin(applications, eq(applications.jobId, jobs.id))

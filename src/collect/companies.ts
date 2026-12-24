@@ -9,7 +9,11 @@ const M = "Multinational";
 const V = "Service";
 
 /** Starting list, checked against each provider's API. Add more on the Sources page. */
-export const COMPANIES: [ProviderName, string, string, CompanyType][] = [
+export const COMPANIES: [ProviderName, string, string, CompanyType | null][] = [
+  // Job feeds that cover many companies.
+  ["himalayas", "india", "Himalayas", null],
+  ["jobicy", "india", "Jobicy", null],
+  ["remoteok", "all", "Remote OK", null],
   // Based in India or with large Indian teams
   ["greenhouse", "razorpaysoftwareprivatelimited", "Razorpay", P],
   ["greenhouse", "groww", "Groww", P],
@@ -43,6 +47,15 @@ export const COMPANIES: [ProviderName, string, string, CompanyType][] = [
   ["ashby", "sarvam", "Sarvam AI", S],
   ["ashby", "composio", "Composio", S],
   ["ashby", "smallest", "Smallest.ai", S],
+  ["workable", "rtcamp", "rtCamp", V],
+  ["smartrecruiters", "Freshworks", "Freshworks", P],
+  ["smartrecruiters", "Swiggy", "Swiggy", P],
+  ["smartrecruiters", "Cars24", "Cars24", P],
+  ["smartrecruiters", "Unacademy", "Unacademy", P],
+  ["smartrecruiters", "upGrad1", "upGrad", P],
+  ["smartrecruiters", "Turtlemint", "Turtlemint", P],
+  ["smartrecruiters", "Nagarro1", "Nagarro", V],
+  ["smartrecruiters", "ProcDNA", "ProcDNA", V],
   // Global companies that also hire in India or remotely
   ["greenhouse", "rubrik", "Rubrik", M],
   ["greenhouse", "cloudflare", "Cloudflare", M],
@@ -91,6 +104,26 @@ export const COMPANIES: [ProviderName, string, string, CompanyType][] = [
   ["greenhouse", "appsflyer", "AppsFlyer", M],
   ["greenhouse", "sigmacomputing", "Sigma Computing", M],
   ["greenhouse", "bitgo", "BitGo", M],
+  ["smartrecruiters", "BoschGroup", "Bosch", M],
+  ["smartrecruiters", "NielsenIQ", "NielsenIQ", M],
+  ["smartrecruiters", "Experian", "Experian", M],
+  ["smartrecruiters", "LinkedIn3", "LinkedIn", M],
+  ["smartrecruiters", "Wise", "Wise", M],
+  ["smartrecruiters", "WesternDigital", "Western Digital", M],
+  ["smartrecruiters", "Ubisoft2", "Ubisoft", M],
+  ["smartrecruiters", "Wabtec", "Wabtec", M],
+  ["smartrecruiters", "Intuitive", "Intuitive", M],
+  ["smartrecruiters", "AbbVie", "AbbVie", M],
+  ["smartrecruiters", "AveryDennison", "Avery Dennison", M],
+  ["smartrecruiters", "Continental", "Continental", M],
+  ["smartrecruiters", "Eurofins", "Eurofins", M],
+  ["smartrecruiters", "AECOM2", "AECOM", M],
+  ["smartrecruiters", "SGS", "SGS", M],
+  ["smartrecruiters", "Entain", "Entain", M],
+  ["smartrecruiters", "HitachiSolutions", "Hitachi Solutions", V],
+  ["smartrecruiters", "Endava", "Endava", V],
+  ["smartrecruiters", "Blend360", "Blend360", V],
+  ["smartrecruiters", "Sutherland", "Sutherland", V],
   ["lever", "jumpcloud", "JumpCloud", M],
   ["lever", "spotify", "Spotify", M],
   ["lever", "palantir", "Palantir", M],

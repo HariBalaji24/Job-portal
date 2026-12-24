@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { creditFor } from "@/collect/providers";
 import { ago, experienceLabel, inDays, placeLabel } from "@/lib/format";
 import type { JobItem } from "@/lib/queries";
 import { postedTime } from "@/lib/filters";
@@ -33,6 +34,11 @@ export function JobRow({ job }: { job: JobItem }) {
             {job.gradYears.length > 0 && <span>{job.gradYears.join(", ")} graduates</span>}
             {job.salary && <span>{job.salary}</span>}
             <span>{ago(new Date(postedTime(job)))}</span>
+            {creditFor(job.provider) && (
+              <a href={job.url} target="_blank" rel="noopener" className="underline underline-offset-4">
+                From {creditFor(job.provider)}
+              </a>
+            )}
             {job.deadline && <span className="font-medium text-ink">Closes {inDays(job.deadline)}</span>}
           </p>
           {total > 0 && (

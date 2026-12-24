@@ -25,10 +25,10 @@ const SECTORS: { name: string; roles: Role[] }[] = [
 ];
 const ANGLE = 360 / SECTORS.length;
 const R = 200;
-const RINGS = [90, 70, 50, 30];
+const GAP = 11;
 
-/** Closer to the centre is a better match. */
-const radius = (score: number) => Math.min(R - 8, 20 + ((100 - Math.max(score, 20)) / 80) * (R - 20));
+/** Closer to the centre is a better match. The rim is the lowest score shown. */
+const radius = (score: number, rim: number) => 20 + ((100 - score) / (100 - rim)) * (R - 32);
 
 function point(angle: number, r: number) {
   const a = ((angle - 90) * Math.PI) / 180;
@@ -36,25 +36,39 @@ function point(angle: number, r: number) {
   return { x: +(Math.cos(a) * r).toFixed(1), y: +(Math.sin(a) * r).toFixed(1) };
 }
 
-function place(blip: Blip) {
-  const sector = SECTORS.findIndex((s) => s.roles.includes(blip.role));
-  // The golden ratio spreads neighbouring ids evenly across the sector.
-  const spread = (blip.id * 0.618034) % 1;
-  return point(sector * ANGLE + 6 + spread * (ANGLE - 12), radius(blip.score));
+/** Places each mark at its score, turning it within its sector until it is clear of the others. */
+function layout(blips: Blip[]) {
+  const rim = Math.min(90, ...blips.map((b) => Math.floor(b.score / 10) * 10));
+  const placed: { blip: Blip; x: number; y: number }[] = [];
+  for (const blip of blips) {
+    const sector = SECTORS.findIndex((s) => s.roles.includes(blip.role));
+    let best = { x: 0, y: 0, room: -1 };
+    // Golden ratio steps try the whole sector evenly.
+    for (let i = 0; i < 40 && best.room < GAP; i++) {
+      const spread = ((blip.id + i) * 0.618034) % 1;
+      const at = point(sector * ANGLE + 4 + spread * (ANGLE - 8), radius(blip.score, rim));
+      const room = Math.min(...placed.map((p) => Math.hypot(p.x - at.x, p.y - at.y)), Infinity);
+      if (room > best.room) best = { ...at, room };
+    }
+    placed.push({ blip, x: best.x, y: best.y });
+  }
+  return { rim, placed };
 }
 
 export function Radar({ blips }: { blips: Blip[] }) {
   const [selected, setSelected] = useState<Blip | null>(blips[0] ?? null);
+  const { rim, placed } = layout(blips);
+  const step = rim >= 70 ? 10 : 20;
+  const rings = [90, 90 - step, 90 - 2 * step, 90 - 3 * step].filter((score) => score > rim);
 
-  // Marks can overlap, so a tap picks the nearest one instead of the topmost.
+  // Marks are small, so a tap picks the nearest one.
   function pickNearest(e: MouseEvent<SVGSVGElement>) {
     const matrix = e.currentTarget.getScreenCTM();
     if (!matrix) return;
     const tap = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
     let nearest: Blip | null = null;
     let best = 22;
-    for (const blip of blips) {
-      const { x, y } = place(blip);
+    for (const { blip, x, y } of placed) {
       const distance = Math.hypot(x - tap.x, y - tap.y);
       if (distance < best) [nearest, best] = [blip, distance];
     }
@@ -70,10 +84,10 @@ export function Radar({ blips }: { blips: Blip[] }) {
           const edge = point(i * ANGLE, R);
           return <path key={s.name} d={`M0 0L${edge.x} ${edge.y}`} className="stroke-white/25" />;
         })}
-        {RINGS.map((score) => (
+        {rings.map((score) => (
           <g key={score}>
-            <circle r={radius(score)} className="fill-none stroke-white/25" />
-            <text y={-radius(score) + 13} textAnchor="middle" className="fill-white/80 text-[11px]">
+            <circle r={radius(score, rim)} className="fill-none stroke-white/25" />
+            <text y={-radius(score, rim) + 13} textAnchor="middle" className="fill-white/80 text-[11px]">
               {score}
             </text>
           </g>
@@ -97,8 +111,7 @@ export function Radar({ blips }: { blips: Blip[] }) {
             </g>
           );
         })}
-        {blips.map((blip) => {
-          const { x, y } = place(blip);
+        {placed.map(({ blip, x, y }) => {
           return (
             <g key={blip.id} data-blip={blip.id}>
               {blip.id === selected?.id && <circle cx={x} cy={y} r={10} className="fill-none stroke-white" strokeWidth={2} />}

@@ -3,10 +3,9 @@ import type { Db } from "../db/index.ts";
 import { fetchRuns, jobs, sources } from "../db/schema.ts";
 import { extract } from "../lib/extract.ts";
 import type { RawJob } from "../lib/types.ts";
-import { isProvider, PROVIDERS } from "./providers.ts";
+import { isProvider, keepDays, PROVIDERS } from "./providers.ts";
 
 const MAX_DESCRIPTION = 20_000;
-const FEED_JOB_DAYS = 30;
 
 export type RunResult = {
   source: string;
@@ -19,12 +18,11 @@ export type RunResult = {
 };
 
 type Source = typeof sources.$inferSelect;
-type Fetcher = (source: Source) => Promise<{ jobs: RawJob[]; complete: boolean }>;
+type Fetcher = (source: Source) => Promise<{ jobs: RawJob[]; keepDays?: number }>;
 
 const fetchSource: Fetcher = async (source) => {
   if (!isProvider(source.provider)) throw new Error(`Unknown provider "${source.provider}"`);
-  const provider = PROVIDERS[source.provider];
-  return { jobs: await provider.fetch(source.token, source.company), complete: provider.complete };
+  return { jobs: await PROVIDERS[source.provider].fetch(source.token, source.company), keepDays: keepDays(source.provider) };
 };
 
 /** Columns an existing row takes from the new posting. */
@@ -34,7 +32,7 @@ const REFRESHED = [
   "openToRelatedBranches", "minCgpa", "noBacklogs", "salary", "deadline", "postedAt",
 ] as const;
 
-async function store(db: Db, source: Source, raws: RawJob[], complete: boolean) {
+async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
   const rows = new Map<string, typeof jobs.$inferInsert>();
   for (const raw of raws) {
     const facts = extract(raw);
@@ -75,7 +73,7 @@ async function store(db: Db, source: Source, raws: RawJob[], complete: boolean) 
 
     const open = and(eq(jobs.sourceId, source.id), isNull(jobs.expiredAt));
     let closed;
-    if (complete) {
+    if (keepFor === undefined) {
       // Closed after two full responses in a row without it.
       const seen = [...rows.keys()];
       await tx
@@ -84,7 +82,7 @@ async function store(db: Db, source: Source, raws: RawJob[], complete: boolean) 
         .where(seen.length ? and(open, notInArray(jobs.externalId, seen)) : open);
       closed = gte(jobs.missedRuns, 2);
     } else {
-      closed = lt(jobs.lastVerifiedAt, sql`now() - make_interval(days => ${FEED_JOB_DAYS})`);
+      closed = lt(jobs.lastVerifiedAt, sql`now() - make_interval(days => ${keepFor}::int)`);
     }
     const expired = await tx
       .update(jobs)
@@ -101,9 +99,9 @@ export async function collectSource(db: Db, source: Source, fetcher: Fetcher = f
     source: source.company, ok: false, received: 0, kept: 0, added: 0, expired: 0, error: null,
   };
   try {
-    const { jobs: raws, complete } = await fetcher(source);
+    const { jobs: raws, keepDays } = await fetcher(source);
     result.received = raws.length;
-    Object.assign(result, await store(db, source, raws, complete), { ok: true });
+    Object.assign(result, await store(db, source, raws, keepDays), { ok: true });
   } catch (e) {
     result.error = (e instanceof Error ? e.message : String(e)).slice(0, 300);
   }

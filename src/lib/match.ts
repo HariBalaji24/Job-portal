@@ -95,8 +95,9 @@ export function match(job: MatchJob, me: Profile, now = new Date()): Match {
   const missing = job.skills.filter((s) => !hasSkill(s, me.skills));
   const missingPreferred = job.preferredSkills.filter((s) => !hasSkill(s, me.skills));
 
-  // Half marks where the posting gives nothing to compare.
-  const skills = job.skills.length ? have.length / job.skills.length : 0.5;
+  // Half marks where the posting gives nothing to compare. The extra half in
+  // one keeps "1 of 1 skills" below "8 of 8", since it says far less.
+  const skills = (have.length + 0.5) / (job.skills.length + 1);
   const experience =
     job.minYears === null ? 0.5 : job.minYears <= me.years ? 1 : Math.max(0, 1 - (job.minYears - me.years) / 3);
   const role = !me.roles.length ? 0.5 : job.roles.some((r) => me.roles.includes(r)) ? 1 : 0;

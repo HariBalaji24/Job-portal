@@ -35,6 +35,7 @@ Rules it follows:
 - "Not eligible" needs a stated rule that you do not meet. Anything unclear is marked for you to check.
 - Tailoring only reorders your resume. It cannot add a claim.
 - It never submits an application.
+- Jobs from Himalayas, Jobicy and Remote OK show their name and link back, as their terms ask.
 
 Your profile, resume and applications live only in the database. Keep them out of this repository.
 

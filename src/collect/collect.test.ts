@@ -20,7 +20,7 @@ async function setup() {
   await migrate(pg, { migrationsFolder: "drizzle" });
   const db = pg as unknown as Db;
   const [source] = await db.insert(schema.sources).values({ provider: "lever", token: "acme", company: "Acme" }).returning();
-  const run = (jobs: RawJob[], complete = true) => collectSource(db, source, async () => ({ jobs, complete }));
+  const run = (jobs: RawJob[], keepDays?: number) => collectSource(db, source, async () => ({ jobs, keepDays }));
   const open = async () =>
     (await db.select().from(schema.jobs)).filter((j) => !j.expiredAt).map((j) => j.externalId).sort();
   return { db, source, run, open };
@@ -60,18 +60,21 @@ test("a failed fetch never closes jobs, and misses must be in a row", async () =
   assert.deepEqual(await open(), ["a"]);
 });
 
-test("a latest-only feed does not close jobs that scroll off it", async () => {
-  const { run, open } = await setup();
-  await run([job("a")], false);
-  await run([], false);
-  await run([], false);
+test("a partial feed closes a job only after it has been gone for long enough", async () => {
+  const { db, run, open } = await setup();
+  await run([job("a")], 3);
+  for (let i = 0; i < 3; i++) await run([], 3);
   assert.deepEqual(await open(), ["a"]);
+  await db.update(schema.jobs).set({ lastVerifiedAt: new Date(Date.now() - 4 * 864e5) });
+  await run([], 3);
+  assert.deepEqual(await open(), []);
 });
 
 test("reads the board from a careers link", () => {
   assert.deepEqual(boardFromUrl("https://jobs.lever.co/cred/abc"), { provider: "lever", token: "cred" });
   assert.deepEqual(boardFromUrl("https://job-boards.greenhouse.io/groww"), { provider: "greenhouse", token: "groww" });
   assert.deepEqual(boardFromUrl("https://boards.greenhouse.io/embed/job_board?for=groww"), { provider: "greenhouse", token: "groww" });
+  assert.deepEqual(boardFromUrl("https://jobs.smartrecruiters.com/Freshworks/7440-x"), { provider: "smartrecruiters", token: "Freshworks" });
   assert.equal(boardFromUrl("https://evil-greenhouse.io/x"), null);
   assert.equal(boardFromUrl("not a link"), null);
 });

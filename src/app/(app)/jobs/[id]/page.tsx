@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { creditFor } from "@/collect/providers";
 import { TrackForm } from "@/components/TrackForm";
 import { ago, experienceLabel, inDays, placeLabel, shortDate } from "@/lib/format";
 import { eligibility, match } from "@/lib/match";
@@ -51,8 +52,8 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         </p>
       )}
       <div className="mt-5 flex flex-wrap gap-2">
-        <a href={job.url} target="_blank" rel="noopener noreferrer" className="btn btn-main">
-          Open the application page
+        <a href={job.url} target="_blank" rel="noopener" className="btn btn-main">
+          {creditFor(job.provider) ? `Apply through ${creditFor(job.provider)}` : "Open the application page"}
         </a>
         <Link href={`/jobs/${job.id}/resume`} className="btn">
           {job.application?.resume ? "Edit your tailored resume" : "Tailor your resume"}

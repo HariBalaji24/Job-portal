@@ -1,3 +1,4 @@
+import { daysUntil, today } from "./format.ts";
 import type { JobItem } from "./queries.ts";
 import { EMPLOYMENT, ROLES, WORK_MODES } from "./types.ts";
 
@@ -57,7 +58,8 @@ export function parseFilters(params: Params): Filters {
 const DAY = 864e5;
 export const postedTime = (job: JobItem) => (job.postedAt ?? job.firstSeenAt).getTime();
 
-export const foundToday = (jobs: JobItem[], now = Date.now()) => jobs.filter((j) => now - j.firstSeenAt.getTime() < DAY);
+/** Posted today or yesterday, Indian time. */
+export const postedLately = (jobs: JobItem[]) => jobs.filter((j) => daysUntil(today(new Date(postedTime(j)))) >= -1);
 
 const inView: Record<View, (job: JobItem, now: number, gradYear: number | null) => boolean> = {
   all: () => true,

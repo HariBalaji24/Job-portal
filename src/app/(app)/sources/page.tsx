@@ -27,7 +27,7 @@ export default async function Sources() {
       <section className="mt-8">
         <h2 className="heading border-b-2 border-ink pb-2">Add a company</h2>
         <div className="mt-4">
-          <AddSource types={COMPANY_TYPES} examples={["job-boards.greenhouse.io/name", "jobs.lever.co/name", "jobs.ashbyhq.com/name"]} />
+          <AddSource types={COMPANY_TYPES} examples={["job-boards.greenhouse.io/name", "jobs.lever.co/name", "jobs.ashbyhq.com/name", "jobs.smartrecruiters.com/name", "apply.workable.com/name"]} />
         </div>
       </section>
 

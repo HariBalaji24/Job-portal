@@ -33,6 +33,8 @@ export type RawJob = {
   commitment?: string;
   workMode?: WorkMode;
   salary?: string;
+  /** True when the source itself labels the job entry level. */
+  entryLevel?: boolean;
   postedAt: string | null;
 };
 

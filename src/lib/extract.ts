@@ -14,7 +14,7 @@ const ENTRY =
 
 // Titles that mention technology but are not technical jobs.
 const NOT_TECH =
-  /\b(sales|pre-?sales|account|marketing|recruit\w*|talent|hr|human resources|people|legal|counsel|finance|financial|accountant|accounting|audit\w*|tax|payroll|procurement|product management|product manager|product owner|product analyst|program|project|scrum|customer success|business development|partner\w*|content|copywriter|writer|editor|graphic|designer|teacher|tutor|trainer|instructor|civil|mechanical|electrical|chemical|structural|industrial|process engineer|service engineer|field engineer|facilities|hvac|warehouse|logistics|supply chain|driver|nurse|clinical|medical|operations associate|insights specialist|collections?|underwrit\w*|fraud|benefits? verification)\b/i;
+  /\b(sales|pre-?sales|account|marketing|recruit\w*|talent|hr|human resources|people|legal|counsel|finance|financial|accountant|accounting|audit\w*|tax|payroll|procurement|product management|product manager|product owner|product analyst|program|project|scrum|customer success|business development|partner\w*|content|copywriter|writer|editor|graphic|designer|teacher|tutor|trainer|instructor|civil|mechanical|electrical|chemical|structural|industrial|process engineer|service engineer|field engineer|facilities|hvac|warehouse|logistics|supply chain|driver|nurse|clinical|medical|operations associate|insights specialist|collections?|underwrit\w*|fraud|benefits? verification|ambassador|educator|coding specialist|medical cod\w+|transcri\w+|annotat\w+|softlines|hardlines|plc)\b/i;
 
 const ROLE_RULES: [Role, RegExp][] = [
   ["Full stack", /\bfull[- ]?stack\b|\bmern\b|\bmean\b(?= )/i],
@@ -22,7 +22,7 @@ const ROLE_RULES: [Role, RegExp][] = [
   ["Backend", /\bback[- ]?end\b|\b(?:node(?:\.?js)?|java|python|golang|php|\.net) (?:engineer|developer)\b/i],
   ["AI and ML", /\b(?:ai|ml|a\.i\.|machine learning|deep learning|nlp|computer vision|genai|gen ai|llm|artificial intelligence|applied scientist|research engineer|prompt engineer)\b/i],
   ["Data", /\bdata\b(?! entry)|\banalytics\b|\bbusiness intelligence\b|\bbi (?:developer|engineer|analyst)\b|\betl\b/i],
-  ["DevOps and cloud", /\bdev(?:sec)?ops\b|\bsre\b|\bsite reliability\b|\bcloud\b|\bplatform engineer\b|\binfrastructure\b|\bproduction engineer\b|\bsystems? (?:engineer|administrator)\b|\bnetwork engineer\b/i],
+  ["DevOps and cloud", /\bdev(?:sec)?ops\b|\bsre\b|\bsite reliability\b|\bcloud\b|\bplatform engineer\b|\binfrastructure\b|\bsystems? (?:engineer|administrator)\b|\bnetwork engineer\b/i],
   ["QA and testing", /\bqa\b|\bquality (?:assurance|engineer|analyst)\b|\btest(?:er|ing)?\b(?=.*\b(?:engineer|analyst|automation|developer)\b)|\b(?:engineer|developer)\b.*\btest\b|\btester\b|\bsdet\b|\bautomation (?:engineer|tester)\b/i],
   ["Security", /\bsecurity\b(?! guard| officer)|\bcyber\s?security\b|\bpenetration test\w*\b|\bsoc analyst\b/i],
   ["Mobile", /\bandroid\b|\bios\b|\bmobile\b|\bflutter\b|\breact native\b/i],
@@ -30,6 +30,9 @@ const ROLE_RULES: [Role, RegExp][] = [
 ];
 const SOFTWARE =
   /\b(software|sde|swe|sdet|developer|programmer|coding|member of technical staff|forward deployed|solutions? engineer|graduate engineer|engineer(?:ing)? (?:trainee|intern|graduate)|web development|full[- ]?stack)\b/i;
+
+// Recruitment at one named institute is closed to everyone else.
+const OTHER_CAMPUS = /\b(?:IIT|IIM|NIT|IIIT|IISc|BITS)\b/;
 
 const CITIES: [string, RegExp][] = [
   ["Bengaluru", /\b(bengaluru|bangalore|blr)\b/i],
@@ -175,7 +178,7 @@ function rolesOf(title: string): Role[] {
 /** Reads the facts from a posting, or returns null if it is not worth storing. */
 export function extract(raw: RawJob): Facts | null {
   const title = raw.title.trim();
-  const roles = NOT_TECH.test(title) ? [] : rolesOf(title);
+  const roles = NOT_TECH.test(title) || OTHER_CAMPUS.test(title) ? [] : rolesOf(title);
   if (roles.length === 0) return null;
 
   const cities = CITIES.filter(([, re]) => re.test(raw.location)).map(([name]) => name);
@@ -190,7 +193,7 @@ export function extract(raw: RawJob): Facts | null {
   if (!internship && years && years.min > MAX_YEARS) return null;
 
   // An internship or graduate title settles the level when no years are given.
-  const entry = internship || graduateProgram || ENTRY.test(title);
+  const entry = internship || graduateProgram || raw.entryLevel || ENTRY.test(title);
   const employment: Employment = internship
     ? "Internship"
     : /\b(contract|contractor|freelance|temporary)\b/i.test(`${title} ${raw.commitment ?? ""}`)

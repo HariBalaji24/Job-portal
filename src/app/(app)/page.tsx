@@ -2,19 +2,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JobRow } from "@/components/JobRow";
 import { Radar } from "@/components/Radar";
-import { applyFilters, foundToday, parseFilters } from "@/lib/filters";
+import { applyFilters, parseFilters, postedLately } from "@/lib/filters";
 import { daysUntil, experienceLabel, inDays, placeLabel } from "@/lib/format";
 import { getApplications, getJobs, getProfile } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Today" };
 
 const FOLLOW_UP_DAYS = 10;
+/** More marks than this crowd the radar. */
+const SHOWN = 60;
 
 export default async function Today() {
   const me = await getProfile();
   const [jobs, applied] = await Promise.all([getJobs(me), getApplications()]);
   const { shown } = applyFilters(jobs, parseFilters({}), me.gradYear);
-  const fresh = foundToday(shown);
+  const fresh = postedLately(shown);
   const open = shown.filter((j) => !j.status);
 
   const agenda = applied
@@ -51,14 +53,15 @@ export default async function Today() {
       <section>
         <h1 className="title">
           {fresh.length === 0
-            ? "No new openings since yesterday"
-            : `${fresh.length} new ${fresh.length === 1 ? "opening" : "openings"} since yesterday`}
+            ? "Nothing new since yesterday"
+            : `${fresh.length} ${fresh.length === 1 ? "opening" : "openings"} posted since yesterday`}
         </h1>
         <p className="mt-3 max-w-prose text-mute">
-          {shown.length} open jobs fit your profile. The closer a mark is to the centre, the better it matches.
+          {shown.length} open jobs fit your profile. {open.length > SHOWN && `These are the best ${SHOWN}. `}The closer a mark is
+          to the centre, the better it matches.
         </p>
         <Radar
-          blips={open.slice(0, 80).map((j) => ({
+          blips={open.slice(0, SHOWN).map((j) => ({
             id: j.id,
             title: j.title,
             companyName: j.companyName,
