@@ -5,6 +5,7 @@ import { EMPLOYMENT, ROLES, WORK_MODES } from "./types.ts";
 export const VIEWS = {
   all: "All jobs",
   freshers: "Freshers",
+  onsite: "On-site freshers",
   batch: "My batch",
   internships: "Internships",
   remote: "Remote",
@@ -64,6 +65,8 @@ export const postedLately = (jobs: JobItem[]) => jobs.filter((j) => daysUntil(to
 const inView: Record<View, (job: JobItem, now: number, gradYear: number | null) => boolean> = {
   all: () => true,
   freshers: (j) => j.minYears === 0,
+  // Many boards never say "on-site", so this is every job in a city that is not remote.
+  onsite: (j) => j.minYears === 0 && j.workMode !== "Remote" && j.cities.length > 0,
   batch: (j, _now, gradYear) => gradYear !== null && j.gradYears.includes(gradYear),
   internships: (j) => j.employment === "Internship",
   remote: (j) => j.workMode === "Remote",

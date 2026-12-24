@@ -12,7 +12,7 @@ import { boardFromUrl } from "./providers.ts";
 
 const job = (externalId: string, title = "Software Engineer Intern"): RawJob => ({
   externalId, title, company: "Acme", url: `https://example.com/${externalId}`,
-  location: "Chennai, India", description: "React", postedAt: "2026-12-20T00:00:00Z",
+  location: "Chennai, India", description: "React", postedAt: new Date().toISOString(),
 });
 
 async function setup() {
@@ -44,6 +44,12 @@ test("adds, updates and closes jobs", async () => {
 
   await run([job("a"), job("b")]);
   assert.deepEqual(await open(), ["a", "b"], "a job that comes back reopens");
+});
+
+test("skips posts older than a year", async () => {
+  const { run, open } = await setup();
+  await run([job("new"), { ...job("old"), postedAt: "2018-06-28T00:00:00Z" }, { ...job("undated"), postedAt: null }]);
+  assert.deepEqual(await open(), ["new", "undated"]);
 });
 
 test("a failed fetch never closes jobs, and misses must be in a row", async () => {

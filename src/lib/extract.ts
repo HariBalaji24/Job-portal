@@ -8,20 +8,20 @@ const SENIOR =
   /\b(senior|sr|snr|staff|principal|lead|leader|manager|director|head|vp|vice president|architect|chief|expert|avp|distinguished|fellow|mid[- ]level)\b|\b(ii|iii|iv|v)\b|\b(?:engineer|developer|sde|swe|analyst|scientist|mts|l)[ -]*[2-9]\b/i;
 const INTERN = /\b(intern|interns|internship|internships|apprentice|apprenticeship)\b/i;
 const GRADUATE =
-  /\b(graduate|trainee|campus|new grad|university grad|early career|get|off[- ]?campus)\b/i;
+  /\b(graduate|trainee|campus|new grad|university grad|early career|get|off[- ]?campus|development program(?:me)?)\b/i;
 const ENTRY =
   /\b(fresher|freshers|junior|jr|associate|entry[- ]level)\b|\b(engineer|developer|analyst|sde|swe)[ -]*(i|1)\b/i;
 
 // Titles that mention technology but are not technical jobs.
 const NOT_TECH =
-  /\b(sales|pre-?sales|account|marketing|recruit\w*|talent|hr|human resources|people|legal|counsel|finance|financial|accountant|accounting|audit\w*|tax|payroll|procurement|product management|product manager|product owner|product analyst|program|project|scrum|customer success|business development|partner\w*|content|copywriter|writer|editor|graphic|designer|teacher|tutor|trainer|instructor|civil|mechanical|electrical|chemical|structural|industrial|process engineer|service engineer|field engineer|facilities|hvac|warehouse|logistics|supply chain|driver|nurse|clinical|medical|operations associate|insights specialist|collections?|underwrit\w*|fraud|benefits? verification|ambassador|educator|coding specialist|medical cod\w+|transcri\w+|annotat\w+|softlines|hardlines|plc)\b/i;
+  /\b(sales|pre-?sales|account|marketing|recruit\w*|talent|hr|human resources|people|legal|counsel|finance|financial|accountant|accounting|audit\w*|tax|payroll|procurement|product management|product manager|product owner|product analyst|(?<!development )program|project|scrum|customer success|business development|partner\w*|content|copywriter|writer|editor|graphic|designer|teacher|tutor|trainer|instructor|civil|mechanical|electrical|chemical|structural|industrial|process engineer|service engineer|field engineer|facilities|hvac|warehouse|logistics|supply chain|driver|nurse|clinical|medical|operations associate|insights specialist|collections?|underwrit\w*|fraud|benefits? verification|ambassador|educator|coding specialist|medical cod\w+|transcri\w+|annotat\w+|softlines|hardlines|plc)\b/i;
 
 const ROLE_RULES: [Role, RegExp][] = [
   ["Full stack", /\bfull[- ]?stack\b|\bmern\b|\bmean\b(?= )/i],
   ["Frontend", /\bfront[- ]?end\b|\bui (?:engineer|developer)\b|\b(?:react|angular|web)(?:\.?js)? developer\b/i],
   ["Backend", /\bback[- ]?end\b|\b(?:node(?:\.?js)?|java|python|golang|php|\.net) (?:engineer|developer)\b/i],
-  ["AI and ML", /\b(?:ai|ml|a\.i\.|machine learning|deep learning|nlp|computer vision|genai|gen ai|llm|artificial intelligence|applied scientist|research engineer|prompt engineer)\b/i],
-  ["Data", /\bdata\b(?! entry)|\banalytics\b|\bbusiness intelligence\b|\bbi (?:developer|engineer|analyst)\b|\betl\b/i],
+  ["AI and ML", /\b(?:ai|ml|mlops|a\.i\.|machine learning|deep learning|nlp|computer vision|genai|gen ai|llm|artificial intelligence|applied scientist|research engineer|prompt engineer)\b/i],
+  ["Data", /\bdata(?:ops)?\b(?! entry)|\banalytics\b|\bbusiness intelligence\b|\bbi (?:developer|engineer|analyst)\b|\betl\b/i],
   ["DevOps and cloud", /\bdev(?:sec)?ops\b|\bsre\b|\bsite reliability\b|\bcloud\b|\bplatform engineer\b|\binfrastructure\b|\bsystems? (?:engineer|administrator)\b|\bnetwork engineer\b/i],
   ["QA and testing", /\bqa\b|\bquality (?:assurance|engineer|analyst)\b|\btest(?:er|ing)?\b(?=.*\b(?:engineer|analyst|automation|developer)\b)|\b(?:engineer|developer)\b.*\btest\b|\btester\b|\bsdet\b|\bautomation (?:engineer|tester)\b/i],
   ["Security", /\bsecurity\b(?! guard| officer)|\bcyber\s?security\b|\bpenetration test\w*\b|\bsoc analyst\b/i],
@@ -96,12 +96,18 @@ export function statedYears(text: string): { min: number; max: number | null } |
   for (const m of text.matchAll(pattern)) {
     const before = text.slice(Math.max(0, m.index - 50), m.index);
     const around = before + text.slice(m.index, m.index + m[0].length + 70);
-    if (!/experience|\bexp\b|hands-on|minimum|at least/i.test(around)) continue;
+    // Some postings put a bare "3-7 Years" on its own line.
+    const [line] = text.slice(text.lastIndexOf("\n", m.index - 1) + 1).split("\n", 1);
+    const alone = /\+|\d\D+\d/.test(m[0]) && !/\w/.test(line.replace(m[0], ""));
+    if (!alone && !/experience|\bexp\b|hands-on|minimum|at least/i.test(around)) continue;
     // "Our team has 20 years of experience" describes the company.
     if (/\b(our|we have|over the (?:last|past)|founded|combined|preferred)\b/i.test(before.slice(-35))) continue;
-    const min = Number(m[1]);
-    if (min > 20) continue;
-    if (!found || min > found.min) found = { min, max: m[2] ? Number(m[2]) : null };
+    const years = Number(m[1]);
+    if (years > 20) continue;
+    // "Up to 3 years" is a ceiling, so a fresher qualifies.
+    const upTo = /\b(?:up ?to|less than|under|max(?:imum)?(?: of)?)\s*$/i.test(before);
+    const min = upTo ? 0 : years;
+    if (!found || min > found.min) found = { min, max: upTo ? years : m[2] ? Number(m[2]) : null };
   }
   if (!found && /\b(freshers? (?:can|may|are|welcome|only)|no (?:prior |work )*experience (?:is )?(?:required|needed|necessary))/i.test(text)) {
     return { min: 0, max: null };
@@ -189,7 +195,8 @@ export function extract(raw: RawJob): Facts | null {
   const internship = INTERN.test(title) || INTERN.test(raw.commitment ?? "");
   const graduateProgram = GRADUATE.test(title);
   const years = statedYears(raw.description);
-  if (!internship && SENIOR.test(title)) return null;
+  // Companies sometimes label a senior job "internship", so the title decides.
+  if (!INTERN.test(title) && SENIOR.test(title.replace(/\bI\s*\/\s*II\b/, "I"))) return null;
   if (!internship && years && years.min > MAX_YEARS) return null;
 
   // An internship or graduate title settles the level when no years are given.

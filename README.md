@@ -31,6 +31,7 @@ npm run dev
 Rules it follows:
 
 - A job closes after two full responses in a row without it. A failed fetch never closes a job.
+- A post older than a year counts as closed, because some boards never take old ones down.
 - Salary, batch, CGPA and deadline show only when the posting states them.
 - "Not eligible" needs a stated rule that you do not meet. Anything unclear is marked for you to check.
 - Tailoring only reorders your resume. It cannot add a claim.

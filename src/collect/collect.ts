@@ -7,6 +7,8 @@ import { COMPANIES } from "./companies.ts";
 import { isProvider, keepDays, PROVIDERS } from "./providers.ts";
 
 const MAX_DESCRIPTION = 20_000;
+/** Boards leave some posts up for years. Older than this is treated as closed. */
+const MAX_AGE = 365 * 864e5;
 
 export type RunResult = {
   source: string;
@@ -38,6 +40,7 @@ async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
   for (const raw of raws) {
     const facts = extract(raw);
     if (!facts || !/^https?:\/\//.test(raw.url)) continue;
+    if (raw.postedAt && Date.now() - Date.parse(raw.postedAt) > MAX_AGE) continue;
     rows.set(raw.externalId, {
       ...facts,
       sourceId: source.id,

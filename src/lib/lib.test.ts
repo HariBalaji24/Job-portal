@@ -38,6 +38,10 @@ test("reads stated years", () => {
   assert.equal(statedYears("Our team has 15 years of experience"), null);
   assert.equal(statedYears("A 4 year degree"), null);
   assert.equal(statedYears("Freshers are welcome")?.min, 0);
+  assert.deepEqual(statedYears("Additional Information\n5-7 Years\n\nAbout us"), { min: 5, max: 7 });
+  assert.equal(statedYears("Contract length\n2 years\n"), null);
+  assert.deepEqual(statedYears("Freshers and candidates with up to 3 years of experience"), { min: 0, max: 3 });
+  assert.equal(statedYears("Up to 5 years experience, with at least 2 years in Go")?.min, 2);
 });
 
 test("keeps junior tech jobs and drops the rest", () => {
@@ -48,6 +52,8 @@ test("keeps junior tech jobs and drops the rest", () => {
   for (const over of [
     { description: "4+ years of experience" },
     { title: "Senior Software Engineer" },
+    { title: "Senior Data Engineer", commitment: "Internship" },
+    { title: "Technical Program Manager, Cloud" },
     { title: "Software Engineer II" },
     { title: "Software Engineer 3 - Atlas" },
     { title: "Sales Executive" },
@@ -72,6 +78,10 @@ test("finds roles, level and place", () => {
   assert.deepEqual(facts({ title: "AI Engineer" }).roles, ["AI and ML"]);
   assert.deepEqual(facts({ title: "Graduate Engineer Trainee" }).roles, ["Software engineering"]);
   assert.equal(facts({ title: "Graduate Engineer Trainee" }).graduateProgram, true);
+  assert.equal(facts({ title: "Software Developer, 2027 Leadership Development Program" }).minYears, 0);
+  assert.deepEqual(facts({ title: "DataOps Engineer I" }).roles, ["Data"]);
+  assert.deepEqual(facts({ title: "MLOps Engineer" }).roles, ["AI and ML"]);
+  assert.equal(facts({ title: "Technical Support Engineer I/II" }).minYears, 0);
   assert.equal(facts({ title: "SDE Intern" }).employment, "Internship");
   assert.equal(facts({ title: "Internal Tools Developer" }).employment, "Full-time");
   assert.deepEqual(facts({ location: "Gurugram; Bangalore" }).cities, ["Bengaluru", "Delhi NCR"]);
