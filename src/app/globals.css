@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sky: #e7eef7;
+  --color-paper: #fbfdff;
+  --color-line: #c3d0e2;
+  --color-ink: #16204a;
+  --color-mute: #50608a;
+  --color-deep: #1f2b6b;
+  --color-mango: #ffbf2b;
+  --color-ice: #8fd3ff;
+  --font-sans: var(--font-anek), system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-sky);
+  color: var(--color-ink);
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-deep);
+  outline-offset: 2px;
+}
+
+/* One sweep on load reveals the blips, then the radar stays still. */
+@keyframes sweep {
+  from { transform: rotate(0deg); opacity: 0.55; }
+  85% { opacity: 0.55; }
+  to { transform: rotate(360deg); opacity: 0; }
+}
+.sweep {
+  opacity: 0;
+  animation: sweep 1.8s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sweep { animation: none; }
+}
