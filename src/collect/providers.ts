@@ -19,16 +19,16 @@ type Provider = {
 const TRIES = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function getJson<T>(url: string): Promise<T> {
+async function request<T>(url: string, accept: string, read: (res: Response) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     let failure: string;
     let wait = attempt * 1000;
     try {
       const res = await fetch(url, {
         signal: AbortSignal.timeout(30_000),
-        headers: { accept: "application/json", "user-agent": "career-radar (personal job search)" },
+        headers: { accept, "user-agent": "career-radar (personal job search)" },
       });
-      if (res.ok) return (await res.json()) as T;
+      if (res.ok) return await read(res);
       failure = `HTTP ${res.status}`;
       // Only rate limits and server errors are worth another try.
       if (res.status !== 429 && res.status < 500) throw Object.assign(new Error(failure), { final: true });
@@ -42,6 +42,9 @@ async function getJson<T>(url: string): Promise<T> {
     await sleep(wait);
   }
 }
+
+const getJson = <T>(url: string) => request<T>(url, "application/json", (res) => res.json());
+const getPage = (url: string) => request(url, "text/html", (res) => res.text());
 
 /** Runs up to `limit` tasks at a time. Any failure fails the whole fetch. */
 async function mapLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
@@ -69,7 +72,28 @@ const iso = (value: string | number | null | undefined) => {
   return time && !Number.isNaN(time.getTime()) ? time.toISOString() : null;
 };
 
+/** Career sites write "0 - 1", "2+ Years" or "Fresher". Only bare numbers need the word "years". */
+const experienceLine = (value: string | null | undefined) => {
+  const text = value?.trim();
+  return text ? `Experience: ${text}${/^[\d\s.+–-]+$|^\d+ to \d+$/.test(text) ? " years" : ""}\n\n` : "";
+};
+const isEntry = (value: string | null | undefined) => /^\s*0|fresher/i.test(value ?? "");
+
 const firstSegment = (url: URL) => url.pathname.split("/").filter(Boolean)[0] ?? null;
+
+const unescapeHtml = (s: string) =>
+  s
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
+
+/** Undoes the escapes of a JavaScript string, such as \x22 and \-. */
+const unescapeJs = (s: string) =>
+  s.replace(/\\(?:x([0-9a-f]{2})|u([0-9a-f]{4})|(.))/gi, (_, x, u, char) =>
+    char ? ({ n: "\n", r: "\r", t: "\t" }[char as string] ?? char) : String.fromCharCode(parseInt(x ?? u, 16)),
+  );
 
 const modeOf = (value: string | null | undefined): WorkMode | undefined =>
   /remote/i.test(value ?? "")
@@ -271,6 +295,82 @@ export const PROVIDERS = {
         entryLevel: /entry level|internship/i.test(j.experience ?? ""),
         postedAt: iso(j.published_on ?? j.created_at),
       }));
+    },
+  },
+  keka: {
+    label: "Keka",
+    tokenFrom: (url) => /^(?!www\.|help\.)([a-z0-9-]+)\.keka\.com$/.exec(url.hostname)?.[1] ?? null,
+    async fetch(token, company) {
+      const site = `https://${token}.keka.com/careers`;
+      const data = await getJson<
+        {
+          id: number;
+          title: string;
+          description?: string;
+          experience?: string | null;
+          jobLocations?: { name?: string; city?: string; countryName?: string }[];
+          publishedOn?: string;
+        }[]
+      >(`${site}/api/jobs/default/active`);
+      return listOf(data).map((j) => ({
+        externalId: String(j.id),
+        title: j.title,
+        company,
+        url: `${site}/jobdetails/${j.id}`,
+        location: (j.jobLocations ?? [])
+          .map((l) => [l.name || l.city, l.countryName].filter(Boolean).join(", "))
+          .join("; "),
+        description: experienceLine(j.experience) + htmlToText(j.description ?? ""),
+        entryLevel: isEntry(j.experience),
+        postedAt: iso(j.publishedOn),
+      }));
+    },
+  },
+  zohorecruit: {
+    label: "Zoho Recruit",
+    // The whole host is the board name, because companies sit on different Zoho domains.
+    tokenFrom: (url) => (/^(?!www\.)[a-z0-9-]+\.zohorecruit\.(?:in|com)$/.test(url.hostname) ? url.hostname : null),
+    async fetch(token, company) {
+      type Posting = {
+        id: string;
+        Posting_Title?: string;
+        Job_Opening_Name?: string;
+        City?: string | null;
+        State?: string | null;
+        Country?: string | null;
+        Remote_Job?: boolean;
+        Job_Type?: string | null;
+        Work_Experience?: string | null;
+        Date_Opened?: string | null;
+        Job_Description?: string | null;
+        Publish?: boolean;
+      };
+      const site = `https://${token}/jobs/Careers`;
+      // The page carries its job list as JSON in a hidden field.
+      const field = (await getPage(site)).match(/<input type="hidden" value="([^"]*)" id="jobs">/);
+      if (!field) throw new Error("No job list on the page");
+      // Companies can keep a filled job on the page. It has Publish set to false.
+      const postings = listOf(JSON.parse(unescapeHtml(field[1])) as Posting[]).filter((j) => j.Publish !== false);
+      const read = (j: Posting): RawJob => ({
+        externalId: j.id,
+        title: j.Posting_Title ?? j.Job_Opening_Name ?? "",
+        company,
+        url: `${site}/${j.id}`,
+        location: [j.City, j.State, j.Country].filter(Boolean).join(", "),
+        description: experienceLine(j.Work_Experience) + htmlToText(j.Job_Description ?? ""),
+        commitment: j.Job_Type ?? undefined,
+        workMode: j.Remote_Job ? "Remote" : undefined,
+        entryLevel: isEntry(j.Work_Experience),
+        postedAt: iso(j.Date_Opened),
+      });
+      return mapLimit(postings, 2, async (j) => {
+        // Some companies leave these out of the list, so open the job itself.
+        if ((j.Job_Description && j.Date_Opened) || !extract(read(j))) return read(j);
+        const script = (await getPage(`${site}/${j.id}`)).match(/var jobs = JSON\.parse\('(.*?)'\);/);
+        if (!script) throw new Error(`No details for job ${j.id}`);
+        const [detail] = listOf(JSON.parse(unescapeJs(script[1])) as Posting[]);
+        return read({ ...j, ...detail });
+      });
     },
   },
   himalayas: {

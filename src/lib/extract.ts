@@ -22,14 +22,17 @@ const ROLE_RULES: [Role, RegExp][] = [
   ["Backend", /\bback[- ]?end\b|\b(?:node(?:\.?js)?|java|python|golang|php|\.net) (?:engineer|developer)\b/i],
   ["AI and ML", /\b(?:ai|ml|mlops|a\.i\.|machine learning|deep learning|nlp|computer vision|genai|gen ai|llm|artificial intelligence|applied scientist|research engineer|prompt engineer)\b/i],
   ["Data", /\bdata(?:ops)?\b(?! entry)|\banalytics\b|\bbusiness intelligence\b|\bbi (?:developer|engineer|analyst)\b|\betl\b/i],
-  ["DevOps and cloud", /\bdev(?:sec)?ops\b|\bsre\b|\bsite reliability\b|\bcloud\b|\bplatform engineer\b|\binfrastructure\b|\bsystems? (?:engineer|administrator)\b|\bnetwork engineer\b/i],
+  ["DevOps and cloud", /\bdev(?:sec)?ops\b|\bsre\b|\bsite reliability\b|\bcloud\b|\bplatform engineer\b|\binfra(?:structure)?\b|\bsystems? (?:engineer|administrator)\b|\bnetwork engineer\b|\bnoc (?:engineer|analyst)\b/i],
   ["QA and testing", /\bqa\b|\bquality (?:assurance|engineer|analyst)\b|\btest(?:er|ing)?\b(?=.*\b(?:engineer|analyst|automation|developer)\b)|\b(?:engineer|developer)\b.*\btest\b|\btester\b|\bsdet\b|\bautomation (?:engineer|tester)\b/i],
   ["Security", /\bsecurity\b(?! guard| officer)|\bcyber\s?security\b|\bpenetration test\w*\b|\bsoc analyst\b/i],
   ["Mobile", /\bandroid\b|\bios\b|\bmobile\b|\bflutter\b|\breact native\b/i],
   ["Tech support", /\btechnical (?:support|services)\b|\bsupport engineer\b|\bit support\b|\bservice desk\b|\bapplication support\b/i],
 ];
 const SOFTWARE =
-  /\b(software|sde|swe|sdet|developer|programmer|coding|member of technical staff|forward deployed|solutions? engineer|graduate engineer|engineer(?:ing)? (?:trainee|intern|graduate)|web development|full[- ]?stack)\b/i;
+  /\b(software|sde|swe|sdet|developer|programmer|coding|embedded|firmware|abap|member of technical staff|forward deployed|solutions? engineer|graduate engineer|engineer(?:ing)? (?:trainee|intern|graduate)|web development|full[- ]?stack)\b/i;
+
+// These titles name no job, so the description has to show technical skills.
+const NO_JOB_NAMED = /^(?:entry[- ]level position|freshers?(?: hiring| openings?)?|hiring freshers)$/i;
 
 // Recruitment at one named institute is closed to everyone else.
 const OTHER_CAMPUS = /\b(?:IIT|IIM|NIT|IIIT|IISc|BITS)\b/;
@@ -39,7 +42,9 @@ const CITIES: [string, RegExp][] = [
   ["Chennai", /\bchennai\b/i],
   ["Hyderabad", /\b(hyderabad|secunderabad)\b/i],
   ["Pune", /\bpune\b/i],
-  ["Coimbatore", /\bcoimbatore\b/i],
+  ["Coimbatore", /\b(coimbatore|pollachi)\b/i],
+  ["Madurai", /\bmadurai\b/i],
+  ["Tiruchirappalli", /\b(tiruchirappalli|tiruchirapalli|trichy)\b/i],
   ["Mumbai", /\b(mumbai|thane)\b/i],
   ["Delhi NCR", /\b(delhi|gurgaon|gurugram|noida|ncr)\b/i],
   ["Kolkata", /\bkolkata\b/i],
@@ -185,6 +190,8 @@ function rolesOf(title: string): Role[] {
 export function extract(raw: RawJob): Facts | null {
   const title = raw.title.trim();
   const roles = NOT_TECH.test(title) || OTHER_CAMPUS.test(title) ? [] : rolesOf(title);
+  // A list without descriptions lets it through, so that the provider reads the full job.
+  if (NO_JOB_NAMED.test(title) && (!raw.description || skillsIn(raw.description).length > 1)) roles.push("Software engineering");
   if (roles.length === 0) return null;
 
   const cities = CITIES.filter(([, re]) => re.test(raw.location)).map(([name]) => name);

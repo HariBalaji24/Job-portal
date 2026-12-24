@@ -1,6 +1,6 @@
 # CareerRadar
 
-A private, single-user job search app. It reads company job boards through their public APIs, keeps junior tech openings in India or open to remote applicants there, checks them against your profile, and tracks your applications.
+A private, single-user job search app. It reads company job boards through their public APIs and career pages, keeps junior tech openings in India or open to remote applicants there, checks them against your profile, and tracks your applications.
 
 ## Run it
 
@@ -21,7 +21,7 @@ npm run dev
 | Part | Where |
 | --- | --- |
 | Company list | `src/collect/companies.ts`, plus any you add on the Sources page |
-| Job board APIs | `src/collect/providers.ts` |
+| Job board readers | `src/collect/providers.ts` |
 | Storing and closing jobs | `src/collect/collect.ts` |
 | Reading facts from a posting | `src/lib/extract.ts`, `src/lib/skills.ts` |
 | Eligibility and match score | `src/lib/match.ts` |
@@ -32,6 +32,7 @@ Rules it follows:
 
 - A job closes after two full responses in a row without it. A failed fetch never closes a job.
 - A post older than a year counts as closed, because some boards never take old ones down.
+- Zoho Recruit and Keka have no documented public job API. The app reads the job data in their public career pages, which their robots.txt files allow. If a page changes, that board shows as failed and its jobs stay listed.
 - Salary, batch, CGPA and deadline show only when the posting states them.
 - "Not eligible" needs a stated rule that you do not meet. Anything unclear is marked for you to check.
 - Tailoring only reorders your resume. It cannot add a claim.

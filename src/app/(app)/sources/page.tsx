@@ -16,7 +16,7 @@ export default async function Sources() {
     <>
       <h1 className="title">Sources</h1>
       <p className="mt-3 max-w-prose text-mute">
-        {list.length} job boards, read through their public APIs.{" "}
+        {list.length} job boards, read through their public APIs and career pages.{" "}
         {latest ? `Last checked ${ago(latest)}.` : "Not checked yet."}
         {failing.length > 0 && ` ${failing.length} could not be read last time. Their jobs stay listed until a board answers again.`}
       </p>
@@ -27,7 +27,7 @@ export default async function Sources() {
       <section className="mt-8">
         <h2 className="heading border-b-2 border-ink pb-2">Add a company</h2>
         <div className="mt-4">
-          <AddSource types={COMPANY_TYPES} examples={["job-boards.greenhouse.io/name", "jobs.lever.co/name", "jobs.ashbyhq.com/name", "jobs.smartrecruiters.com/name", "apply.workable.com/name"]} />
+          <AddSource types={COMPANY_TYPES} examples={["job-boards.greenhouse.io/name", "jobs.lever.co/name", "jobs.ashbyhq.com/name", "jobs.smartrecruiters.com/name", "apply.workable.com/name", "name.keka.com/careers", "name.zohorecruit.in/jobs/Careers"]} />
         </div>
       </section>
 

@@ -65,6 +65,7 @@ test("keeps junior tech jobs and drops the rest", () => {
     { title: "ASC Coding Specialist" },
     { title: "Telugu Audio Transcription QA" },
     { title: "Engineering Manager" },
+    { title: "Freshers Hiring", description: "International voice process" },
     { location: "London" },
     { location: "Indiana, USA" },
     { location: "Remote, US" },
@@ -82,6 +83,10 @@ test("finds roles, level and place", () => {
   assert.deepEqual(facts({ title: "DataOps Engineer I" }).roles, ["Data"]);
   assert.deepEqual(facts({ title: "MLOps Engineer" }).roles, ["AI and ML"]);
   assert.equal(facts({ title: "Technical Support Engineer I/II" }).minYears, 0);
+  assert.equal(facts({ title: "Entry Level Position", description: "Python and Linux" }).minYears, 0);
+  assert.deepEqual(facts({ title: "NOC Analyst" }).roles, ["DevOps and cloud"]);
+  assert.deepEqual(facts({ title: "Embedded Engineer" }).roles, ["Software engineering"]);
+  assert.deepEqual(facts({ location: "Trichy; Madurai" }).cities, ["Madurai", "Tiruchirappalli"]);
   assert.equal(facts({ title: "SDE Intern" }).employment, "Internship");
   assert.equal(facts({ title: "Internal Tools Developer" }).employment, "Full-time");
   assert.deepEqual(facts({ location: "Gurugram; Bangalore" }).cities, ["Bengaluru", "Delhi NCR"]);

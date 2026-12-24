@@ -8,7 +8,7 @@ import type { Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import type { RawJob } from "../lib/types.ts";
 import { collectSource } from "./collect.ts";
-import { boardFromUrl } from "./providers.ts";
+import { boardFromUrl, PROVIDERS } from "./providers.ts";
 
 const job = (externalId: string, title = "Software Engineer Intern"): RawJob => ({
   externalId, title, company: "Acme", url: `https://example.com/${externalId}`,
@@ -81,6 +81,61 @@ test("reads the board from a careers link", () => {
   assert.deepEqual(boardFromUrl("https://job-boards.greenhouse.io/groww"), { provider: "greenhouse", token: "groww" });
   assert.deepEqual(boardFromUrl("https://boards.greenhouse.io/embed/job_board?for=groww"), { provider: "greenhouse", token: "groww" });
   assert.deepEqual(boardFromUrl("https://jobs.smartrecruiters.com/Freshworks/7440-x"), { provider: "smartrecruiters", token: "Freshworks" });
+  assert.deepEqual(boardFromUrl("https://tvsnext.keka.com/careers/jobdetails/1"), { provider: "keka", token: "tvsnext" });
+  assert.deepEqual(boardFromUrl("https://raptee.zohorecruit.in/jobs/Careers"), { provider: "zohorecruit", token: "raptee.zohorecruit.in" });
+  assert.equal(boardFromUrl("https://www.keka.com/careers"), null);
+  assert.equal(boardFromUrl("https://raptee.zohorecruit.in.evil.com/jobs"), null);
   assert.equal(boardFromUrl("https://evil-greenhouse.io/x"), null);
   assert.equal(boardFromUrl("not a link"), null);
+});
+
+/** Answers requests from a map of link to body, and fails on any other link. */
+async function withPages<T>(pages: Record<string, string>, task: () => Promise<T>): Promise<T> {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => new Response(pages[String(url)] ?? "", { status: String(url) in pages ? 200 : 404 });
+  try {
+    return await task();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+test("reads Keka jobs with their experience field", async () => {
+  const place = { name: "Chennai", countryName: "India" };
+  const pages = {
+    "https://acme.keka.com/careers/api/jobs/default/active": JSON.stringify([
+      { id: 7, title: "Data Intern", description: "<p>Python</p>", experience: "0 - 1", jobLocations: [place], publishedOn: "2026-12-17T10:01:32Z" },
+      { id: 8, title: "Developer", description: "", experience: "5 to 7 Yrs", jobLocations: [place, { name: "Madurai", countryName: "India" }] },
+    ]),
+  };
+  const [a, b] = await withPages(pages, () => PROVIDERS.keka.fetch("acme", "Acme"));
+  assert.equal(a.url, "https://acme.keka.com/careers/jobdetails/7");
+  assert.equal(a.description, "Experience: 0 - 1 years\n\nPython");
+  assert.deepEqual([a.entryLevel, a.location, a.postedAt], [true, "Chennai, India", "2026-12-17T10:01:32.000Z"]);
+  assert.deepEqual([b.entryLevel, b.location], [false, "Chennai, India; Madurai, India"]);
+  assert.match(b.description, /^Experience: 5 to 7 Yrs$/m);
+});
+
+test("reads Zoho Recruit jobs, skips filled ones and opens a job when the list is thin", async () => {
+  const site = "https://acme.zohorecruit.in/jobs/Careers";
+  const base = { City: "Chennai", Country: "India", Publish: true };
+  const list = [
+    { ...base, id: "1", Posting_Title: "Web Developer", Job_Description: "<b>R&amp;D</b> team's \"React\"", Date_Opened: "2026-12-01", Work_Experience: "0-1 year" },
+    { ...base, id: "2", Posting_Title: "QA Trainee" },
+    { ...base, id: "3", Posting_Title: "Backend Developer", Publish: false },
+    { ...base, id: "4", Posting_Title: "Sales Executive" },
+  ];
+  const encoded = JSON.stringify(list).replaceAll("&", "&amp;").replaceAll('"', "&#34;").replaceAll("'", "&#39;").replaceAll("<", "&lt;");
+  const detail = JSON.stringify([{ ...list[1], Job_Description: "<p>Selenium \"suite\"</p>", Date_Opened: "2026-11-20", Work_Experience: "Fresher" }]);
+  const escaped = detail.replaceAll("\\", "\\\\").replaceAll('"', "\\x22").replaceAll("/", "\\/").replaceAll("-", "\\-");
+  const pages = {
+    [site]: `<html><input type="hidden" value="${encoded}" id="jobs"></html>`,
+    [`${site}/2`]: `<script>var jobs = JSON.parse('${escaped}');\nvar page_id  = '9';</script>`,
+  };
+  const jobs = await withPages(pages, () => PROVIDERS.zohorecruit.fetch("acme.zohorecruit.in", "Acme"));
+  assert.deepEqual(jobs.map((j) => j.externalId), ["1", "2", "4"]);
+  assert.equal(jobs[0].description, `Experience: 0-1 year\n\nR&D team's "React"`);
+  assert.equal(jobs[1].description, `Experience: Fresher\n\nSelenium "suite"`);
+  assert.deepEqual([jobs[1].postedAt, jobs[1].entryLevel, jobs[1].url], ["2026-11-20T00:00:00.000Z", true, `${site}/2`]);
+  await assert.rejects(withPages({ [site]: "<html>Moved</html>" }, () => PROVIDERS.zohorecruit.fetch("acme.zohorecruit.in", "Acme")), /No job list/);
 });
