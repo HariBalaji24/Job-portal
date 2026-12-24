@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createToken, isPassword, isValidToken, SESSION_DAYS } from "./session.ts";
+import { createToken, isPassword, isSchedulerKey, isValidToken, SESSION_DAYS } from "./session.ts";
 
 test("only a correctly signed, unexpired token is valid", () => {
   process.env.APP_PASSWORD = "a-long-test-password";
@@ -16,4 +16,15 @@ test("only a correctly signed, unexpired token is valid", () => {
   assert.equal(isValidToken(token), false, "a new password ends old sessions");
   process.env.APP_PASSWORD = "short";
   assert.throws(() => isPassword("short"));
+});
+
+test("the scheduler key is off by default and must match exactly", () => {
+  delete process.env.CRON_SECRET;
+  assert.equal(isSchedulerKey(undefined), false);
+  assert.equal(isSchedulerKey(""), false);
+  process.env.CRON_SECRET = "scheduler-key-for-tests";
+  assert.equal(isSchedulerKey("scheduler-key-for-tests"), true);
+  assert.equal(isSchedulerKey("scheduler-key-for-test"), false);
+  process.env.CRON_SECRET = "short";
+  assert.equal(isSchedulerKey("short"), false);
 });

@@ -39,6 +39,10 @@ Rules it follows:
 
 Your profile, resume and applications live only in the database. Keep them out of this repository.
 
-## Schedule
+## Hosting
 
-`.github/workflows/collect.yml` collects every 3 hours once the repository has a `DATABASE_URL` secret. GitHub pauses schedules in a public repository after 60 days without a commit. You can turn it back on from the Actions tab.
+The app runs on Vercel and the database on Supabase, both on free plans. Vercel needs the three variables in `.env.example`.
+
+The app signs in to the database as `career_app`, a role that can read and write these tables and nothing else. Row level security is on for every table, so Supabase's public API cannot read them. After adding a table, enable security on it and give that role a policy.
+
+Every 3 hours a Supabase cron job named `collect-jobs` sends a request to `/api/collect` with the key from `CRON_SECRET`. The key and the app's address are kept in Supabase Vault as `collect_key` and `app_url`.

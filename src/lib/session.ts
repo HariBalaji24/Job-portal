@@ -17,6 +17,12 @@ const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
 
 export const isPassword = (attempt: string) => same(attempt, password());
 
+/** Lets the scheduler start a collection and nothing else. Off until CRON_SECRET is set. */
+export function isSchedulerKey(attempt: string | undefined) {
+  const key = process.env.CRON_SECRET;
+  return Boolean(attempt && key && key.length >= 16 && same(attempt, key));
+}
+
 /** Changing APP_PASSWORD signs every device out. */
 export function createToken(now = Date.now()) {
   const expires = String(now + SESSION_DAYS * 864e5);

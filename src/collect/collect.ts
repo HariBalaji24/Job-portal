@@ -3,6 +3,7 @@ import type { Db } from "../db/index.ts";
 import { fetchRuns, jobs, sources } from "../db/schema.ts";
 import { extract } from "../lib/extract.ts";
 import type { RawJob } from "../lib/types.ts";
+import { COMPANIES } from "./companies.ts";
 import { isProvider, keepDays, PROVIDERS } from "./providers.ts";
 
 const MAX_DESCRIPTION = 20_000;
@@ -119,6 +120,11 @@ export async function collectSource(db: Db, source: Source, fetcher: Fetcher = f
 }
 
 export async function collectAll(db: Db, onResult?: (r: RunResult) => void): Promise<RunResult[]> {
+  // Adds companies that are new in the code. Ones you paused stay paused.
+  await db
+    .insert(sources)
+    .values(COMPANIES.map(([provider, token, company, companyType]) => ({ provider, token, company, companyType })))
+    .onConflictDoNothing();
   const queue = await db.select().from(sources).where(eq(sources.enabled, true)).orderBy(sources.id);
   const results: RunResult[] = [];
   await Promise.all(

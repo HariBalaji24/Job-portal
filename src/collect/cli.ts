@@ -1,15 +1,8 @@
 // Run with: npm run collect
 import { getDb } from "../db/index.ts";
-import { sources } from "../db/schema.ts";
 import { collectAll } from "./collect.ts";
-import { COMPANIES } from "./companies.ts";
 
 const db = getDb();
-await db
-  .insert(sources)
-  .values(COMPANIES.map(([provider, token, company, companyType]) => ({ provider, token, company, companyType })))
-  .onConflictDoNothing();
-
 const results = await collectAll(db, (r) =>
   console.log(
     r.ok ? `ok    ${r.source}: ${r.received} read, ${r.kept} kept, ${r.added} new, ${r.expired} closed` : `FAIL  ${r.source}: ${r.error}`,
