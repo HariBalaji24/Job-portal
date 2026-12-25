@@ -44,9 +44,11 @@ export function AlertSwitch({ publicKey, endpoints }: { publicKey: string; endpo
       report(sent);
     } catch {
       setNote(
-        Notification.permission === "denied"
-          ? BLOCKED
-          : "This browser would not turn alerts on. Chrome, Edge, Firefox and Safari can.",
+        {
+          denied: BLOCKED,
+          default: "Alerts are not on yet. Tap the button again and choose Allow.",
+          granted: "This browser would not turn alerts on. Chrome, Edge, Firefox and Safari can.",
+        }[Notification.permission],
       );
     }
   }
