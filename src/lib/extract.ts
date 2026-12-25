@@ -100,11 +100,18 @@ export function htmlToText(html: string): string {
 
 function salaryOf(raw: RawJob): string | null {
   if (raw.salary?.trim()) return raw.salary.trim();
-  const m = raw.description.match(
-    /(?:₹|\bINR\b|\bRs\.?)\s*[\d,.]+(?:\s*(?:-|–|to)\s*(?:₹|INR|Rs\.?)?\s*[\d,.]+)?\s*(?:lpa|lakhs?(?: per annum)?|k|\/ ?month|per month|per annum|p\.a\.)?|\b\d+(?:\.\d+)?\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*LPA\b/i,
+  // An amount can also be insurance cover or the price of a phone, so the text has to say that it is pay.
+  const amounts = raw.description.matchAll(
+    /(?:₹|\bINR\b|\bRs(?:\.|\b))\s*[\d,.]+(?:\s*(?:-|–|to)\s*(?:₹|INR|Rs\.?)?\s*[\d,.]+)?\s*(?:lpa|lakhs?(?: per annum)?|k|\/ ?month|per month|per annum|p\.a\.)?|\b\d+(?:\.\d+)?\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*LPA\b/gi,
   );
-  const text = m?.[0].replace(/[\s,.]+$/, "");
-  return text && /\d{2}|lpa|lakh/i.test(text) ? text : null;
+  for (const m of amounts) {
+    const text = m[0].replace(/[\s,.]+$/, "");
+    // Only the same sentence: "3x your salary. We chip in INR 35,000 for a desk" is no pay.
+    const before = raw.description.slice(Math.max(0, m.index - 60), m.index).split(/[.!?]\s/).at(-1)!;
+    const isPay = /lpa|month|annum|p\.a/i.test(text) || /\b(?:salary|stipend|compensation|ctc|pay|package|remuneration|budget(?=\s*:))\b/i.test(before);
+    if (isPay && !/insur|\bcover/i.test(before) && /\d{2}|lpa|lakh/i.test(text)) return text;
+  }
+  return null;
 }
 
 function deadlineOf(text: string, postedAt: string | null): string | null {

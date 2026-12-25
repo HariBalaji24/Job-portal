@@ -129,6 +129,12 @@ test("reads eligibility rules", () => {
   assert.equal(facts({ description: "Apply by 31 December 2026", deadline: "2027-02-01" }).deadline, "2026-12-31", "the posting's own words win");
   assert.equal(facts({ deadline: "2027-02-01" }).deadline, "2027-02-01");
   assert.equal(facts({ description: "Salary ₹8–12 LPA" }).salary, "₹8–12 LPA");
+  assert.equal(facts({ description: "Budget: ₹50,000 (fixed)" }).salary, "₹50,000");
+  // Real sentences whose amounts are not pay.
+  for (const text of ["Medical insurance coverage up to ₹5 Lakhs", "Health cover of INR 10 lakh per annum", "It has to work on a ₹10k phone", "A yearly learning budget of INR 35,000", "Worth 3x your annual salary. We chip in INR 35,000 for a desk", "Interfaces such as UART/RS232"]) {
+    assert.equal(facts({ description: text }).salary, null, text);
+  }
+  assert.equal(facts({ description: "Insurance coverage up to ₹5 Lakhs for you and your parents.\n\nBenefits and more about the team.\n\nStipend: ₹15,000 per month" }).salary, "₹15,000 per month");
   assert.equal(facts({ description: "GPA 3.5/4.0" }).minCgpa, null);
 });
 
