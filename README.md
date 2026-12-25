@@ -40,13 +40,14 @@ Rules it follows:
 - If a board suddenly sends nothing, or less than half of its usual list, its missing jobs stay open for 2 more days.
 - A post older than a year counts as closed, because some boards never take old ones down.
 - Zoho Recruit and Keka have no documented public job API. The app reads the job data in their public career pages, which their robots.txt files allow. If a page changes, that board shows as failed and its jobs stay listed.
+- CynLr's job board only links to its own site, so its requirements come from `cynlr.com/careers`, which its robots.txt allows. Roles closed there are left out, even when the board still lists them.
 - Salary, batch, CGPA and last date show only when the source states them. Himalayas and Jobicy end every listing about 30 or 60 days after posting, so their dates read "Listing ends", never "Applications close".
 - A job still on its board that no longer fits (its text changed, or it asks for more years) closes at once, unless you track it.
 - "Final-year students" counts as the batch that graduates next summer.
 - One saved resume serves every job that would put the same project first. Automatic versions only change the order, never the words. A job says so when it is worth its own version.
 - A small model inside the app compares your resume with each job. Neither is sent to an AI service. It gives up to 15 of the 100 match points and never changes eligibility.
 - "Eligible" needs a sentence in the posting that shows freshers can apply, and no rule you miss. "Not eligible" needs a stated rule that you do not meet. Everything else is "Unknown". The job page quotes the sentence behind each rule. A title alone never makes a job eligible.
-- A board's own level label counts only when it says mid-senior or director. Jobs labelled "entry level" or "associate" mostly still ask for years, so those labels prove nothing.
+- A board's own level label counts only when it says mid-senior, director or experienced. Jobs labelled "entry level" or "associate" mostly still ask for years, so those labels prove nothing.
 - A posting that wants a finished degree stays "Unknown" until you graduate.
 - Your own answer on a job, "I can apply" or "I cannot apply", beats what the posting says. It is always marked as yours, and a collection never changes it.
 - Required and preferred experience are read apart. Only required experience can rule you out.

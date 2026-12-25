@@ -386,6 +386,7 @@ test("a level the company set counts only where it proves something", () => {
   assert.equal(level("Mid-Senior Level").verdict, "Not eligible");
   assert.deepEqual(level("Mid-Senior Level").checks.Experience.quotes, ["Job level: Mid-Senior Level"]);
   // Most jobs with these labels still ask for years, so neither is a yes or a no.
+  assert.equal(level("Experienced").verdict, "Not eligible");
   assert.equal(level("Entry level").verdict, "Unknown");
   assert.equal(level("Associate").verdict, "Unknown");
   assert.equal(level("Mid-Senior Level", "Freshers can apply.").verdict, "Eligible", "the text beats the label");

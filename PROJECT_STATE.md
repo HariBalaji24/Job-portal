@@ -5,8 +5,8 @@ Last updated 25 December 2026. How the app works is in `README.md`. This file sa
 ## Live
 
 - App on Vercel, database on Supabase, both on free plans. Every push to `claude/dreamy-ritchie-iibfct` deploys to production.
-- 235 boards, read every 3 hours. All 235 answered in the last full check.
-- Database changes up to `drizzle/0003_evidence_and_sessions.sql` are applied. Supabase's security check lists nothing.
+- 243 boards, read every 3 hours. All 243 answered in the last full check.
+- Database changes up to `drizzle/0004_my_answer.sql` are applied. Supabase's security check lists nothing.
 
 ## Job relevance
 
@@ -21,6 +21,17 @@ The same 24,378 postings from the 235 boards, read by the old rules and the new 
 | Top 100 | 49 eligible, 26 unknown, 23 over your level, 2 others | 66 eligible, 34 unknown, none over your level |
 
 Every quote on the job pages was compared with the posting by a script, and the proof for each of the top 100 was read. That reading found three weak matches, now fixed: a sentence about pay used as proof, a title that said "Computer Science or AI only", and a hardware internship.
+
+Later the same day, 24,638 postings from the same boards were read once more with a second round of rules:
+
+- 3 jobs became Eligible, on wording such as "you don't need years of experience".
+- 5 became Not eligible, on a mid-senior label or a heading such as "Lead Data Engineer".
+- 1 went from Eligible to Unknown, because it wants a degree that is already finished. 3 more jobs want that too, and they now say so.
+- Pay shows on 57 live jobs instead of 47, and ECE by name on 38 instead of 36.
+
+CynLr's postings only link to its own site, which the app now reads. 19 of its 43 posts are closed there. One that was Unknown asks for 5 to 8 years.
+
+What no rule can settle, you can: a job page writes the question to send to the company and keeps your answer.
 
 "One resume suits 344 of 367 jobs" was wrong. It only counted the jobs that would put the same project first. The resume page now counts how many of the needed skills the resume names.
 
@@ -44,13 +55,14 @@ There is no lock across all addresses on purpose: it would let a stranger keep y
 
 ## Tests
 
-- `npm test`: 54 tests, in memory, no network.
+- `npm test`: 61 tests, in memory, no network.
 - Browser suites run from outside the repository: Chromium in full on a local copy and on the live site, Firefox 162 and WebKitGTK 2.52 with one shorter flow on the live site.
-- Phone checks are simulated: screen sizes, touch, offline, blocked alerts. Not checked on a real phone: installing the app, receiving an alert, the download folder, and Safari on an iPhone.
+- Phone checks are simulated: screen sizes, touch, offline, blocked alerts, a delivered alert. Not checked on a real phone: installing the app, receiving an alert, the download folder, and Safari on an iPhone.
+- The Profile page checks the first two on the phone itself. "Send a test alert" says "It arrived" only after the phone has shown it, and the page says when CareerRadar runs as an installed app.
 
 ## Still weak
 
-- Many postings do not state experience, so they stay Unknown. A few companies publish almost no text: CynLr, Point72, 10decoders.
-- Few postings state a salary, a 2027 batch or ECE by name.
+- Many postings do not state experience, so they stay Unknown until you ask. Two companies publish almost no text: Point72 and 10decoders.
+- Few postings state a salary, a 2027 batch or ECE by name. A script searched the text of every job that was kept and found no batch year or salary that the rules had missed.
 - Rules are patterns, not understanding. Unusual wording can still be misread, which is why each verdict shows its sentence.
-- Zoho Recruit and Keka boards are read from their career pages and can break when those change.
+- Zoho Recruit and Keka boards and CynLr's roles are read from career pages and can break when those change. Sources then shows the board as failed.

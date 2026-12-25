@@ -227,6 +227,22 @@ test("a job that is still listed but no longer fits closes at once, unless it is
   }
 });
 
+test("reads CynLr's roles from its own site and leaves out the closed ones", async () => {
+  const role = (id: string, over: object) => `{"role":${JSON.stringify({ _id: id, ashbyJobPostingId: id, active: true, experienceRequired: false, ...over })},"location":"$5:x","slug":"in/${id}"}`;
+  const text = "<p>C++ – and</p><p>CUDA</p>";
+  const rows = `5:[${[role("a", { keyRoleRequirements: "$1c" }), role("b", { active: false }), role("c", { experienceRequired: true, keyRoleRequirements: "<p>VHDL</p>" })].join()}]\n1c:T${Buffer.byteLength(text).toString(16)},${text}1d:"more"`;
+  const pages = {
+    "https://api.ashbyhq.com/posting-api/job-board/cynlr?includeCompensation=true": JSON.stringify({
+      jobs: ["a", "b", "c", "d"].map((id) => ({ id, title: "Engineer", jobUrl: `https://a.in/${id}`, descriptionPlain: "See our site" })),
+    }),
+    // The data arrives in pieces that can break anywhere.
+    "https://www.cynlr.com/careers": [rows.slice(0, 60), rows.slice(60)].map((part) => `<script>self.__next_f.push([1,${JSON.stringify(part)}])</script>`).join(""),
+  };
+  const jobs = await withPages(pages, () => PROVIDERS.ashby.fetch("cynlr", "CynLr"));
+  assert.deepEqual(jobs.map((j) => [j.externalId, j.description]), [["a", "C++ – and\nCUDA"], ["c", "Job level: Experienced.\n\nVHDL"], ["d", "See our site"]]);
+  await assert.rejects(withPages({ ...pages, "https://www.cynlr.com/careers": "<html>Moved</html>" }, () => PROVIDERS.ashby.fetch("cynlr", "CynLr")), /No role list/);
+});
+
 test("a collection never touches the answer you gave", async () => {
   const { db, run } = await setup();
   await run([job("a")]);

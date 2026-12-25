@@ -122,6 +122,26 @@ const modeOf = (value: string | null | undefined): WorkMode | undefined =>
         ? "On-site"
         : undefined;
 
+/**
+ * CynLr's Ashby posts only link to its own site. That site keeps all roles as data in
+ * one page: the id of the Ashby post, the requirements, and whether the role is still open.
+ */
+async function cynlrRoles() {
+  type Role = { ashbyJobPostingId?: string; active: boolean; experienceRequired?: boolean; keyRoleRequirements?: string };
+  const page = await getPage("https://www.cynlr.com/careers");
+  const data = [...page.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)].map((m) => JSON.parse(m[1]) as string).join("");
+  const roles = [...data.matchAll(/\{"role":(\{.*?\}),"location":/g)].map((m) => JSON.parse(m[1]) as Role);
+  if (!roles.length) throw new Error("No role list in the page");
+  // A role holds "$1c" when its text sits further on as "1c:T<bytes in hex>,<text>".
+  const textOf = (value = "") => {
+    const row = /^\$[0-9a-f]+$/.test(value) && data.match(new RegExp(`(?:^|\\W)${value.slice(1)}:T([0-9a-f]+),`));
+    return row ? Buffer.from(data.slice(row.index! + row[0].length)).subarray(0, parseInt(row[1], 16)).toString() : value;
+  };
+  return new Map(
+    roles.map((r) => [r.ashbyJobPostingId, { open: r.active, text: levelLine(r.experienceRequired ? "Experienced" : null) + htmlToText(textOf(r.keyRoleRequirements)) }]),
+  );
+}
+
 export const PROVIDERS = {
   greenhouse: {
     label: "Greenhouse",
@@ -215,13 +235,14 @@ export const PROVIDERS = {
           compensation?: { compensationTierSummary?: string | null };
         }[];
       }>(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(token)}?includeCompensation=true`);
-      return listOf(data.jobs).map((j) => ({
+      const own = token === "cynlr" ? await cynlrRoles() : null;
+      return listOf(data.jobs).filter((j) => own?.get(j.id)?.open !== false).map((j) => ({
         externalId: j.id,
         title: j.title,
         company,
         url: j.jobUrl,
         location: [j.location, ...(j.secondaryLocations ?? []).map((l) => l.location)].filter(Boolean).join("; "),
-        description: j.descriptionPlain ?? "",
+        description: own?.get(j.id)?.text || (j.descriptionPlain ?? ""),
         commitment: j.employmentType,
         workMode: modeOf(j.workplaceType) ?? (j.isRemote ? "Remote" : undefined),
         salary: j.compensation?.compensationTierSummary ?? undefined,

@@ -148,7 +148,7 @@ const NOT_A_RULE = /\b(?:our|we|us)\b|\b(?:gain|get|build|receive|offers?|opport
 const JUNIOR_ROLE = new RegExp(`\\b(?:an?|our|the|as)\\s+(?:[\\w-]+ )?(?:junior|jr\\.?|trainee|associate|graduate)\\s+(?:[\\w+#./&-]+ ){0,3}${JOB}\\b`, "i");
 
 /** Companies also set a level. "Entry level" and "Associate" jobs often ask for years, so only the levels above them prove something. */
-const LABEL = /^Job level: (?:mid-senior|director)\b[^.\n]*/im;
+const LABEL = /^Job level: (?:mid-senior|director|experienced)\b[^.\n]*/im;
 /** "Lead Data Engineer" as the first line says more than a vague title above it. */
 const SENIOR_HEADING = new RegExp(`^\\W*(?:job title:?\\s*)?(?:senior|sr\\.?|staff|principal|lead)\\s+(?:[\\w+#./&-]+ ){0,3}${JOB}\\b[^.\\n]{0,30}(?=\\n|$)`, "i");
 
