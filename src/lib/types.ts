@@ -54,6 +54,8 @@ export type Facts = {
   openToRelatedBranches: boolean;
   minCgpa: number | null;
   noBacklogs: boolean;
+  /** The posting asks for a degree from a top-tier college. */
+  topCollegesOnly: boolean;
   salary: string | null;
   deadline: string | null;
 };
@@ -71,6 +73,8 @@ export type Profile = {
   roles: Role[];
   cities: string[];
   openToRemote: boolean;
+  /** Alerts are sent only for new jobs that score at least this much. */
+  alertScore: number;
   resume: string;
 };
 
@@ -86,5 +90,6 @@ export const EMPTY_PROFILE: Profile = {
   roles: [],
   cities: [],
   openToRemote: true,
+  alertScore: 70,
   resume: "",
 };

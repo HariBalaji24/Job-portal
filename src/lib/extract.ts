@@ -66,6 +66,10 @@ const BRANCHES: [string, RegExp][] = [
   ["EEE", /\belectrical (?:engineering|and electronics)\b|\bEEE\b/],
   ["Mechanical", /\bmechanical engineering\b/i],
 ];
+export const BRANCH_NAMES = BRANCHES.map(([name]) => name);
+
+const TOP_COLLEGES =
+  /\bfrom (?:an? |the )?(?:tier[- ]?(?:1|one|i)|premier|top)\b[^.\n]{0,40}\b(?:college|institut|universit)\w*(?![^\n]{0,60}\bprefer)/i;
 
 export function htmlToText(html: string): string {
   const decode = (s: string) =>
@@ -188,23 +192,39 @@ function rolesOf(title: string): Role[] {
 
 /** Reads the facts from a posting, or returns null if it is not worth storing. */
 export function extract(raw: RawJob): Facts | null {
+  return isJuniorTech(raw) ? readFacts(raw) : null;
+}
+
+function isJuniorTech(raw: RawJob): boolean {
   const title = raw.title.trim();
-  const roles = NOT_TECH.test(title) || OTHER_CAMPUS.test(title) ? [] : rolesOf(title);
+  if (NOT_TECH.test(title) || OTHER_CAMPUS.test(title)) return false;
   // A list without descriptions lets it through, so that the provider reads the full job.
-  if (NO_JOB_NAMED.test(title) && (!raw.description || skillsIn(raw.description).length > 1)) roles.push("Software engineering");
-  if (roles.length === 0) return null;
+  const unnamed = NO_JOB_NAMED.test(title) && (!raw.description || skillsIn(raw.description).length > 1);
+  if (!unnamed && rolesOf(title).length === 0) return false;
 
-  const cities = CITIES.filter(([, re]) => re.test(raw.location)).map(([name]) => name);
-  const remote = raw.workMode === "Remote" || /\bremote\b/i.test(raw.location);
-  const inIndia = cities.length > 0 || /\bindia\b/i.test(raw.location);
-  if (!inIndia && !(remote && WORLDWIDE.test(raw.location))) return null;
+  const inIndia = citiesOf(raw).length > 0 || /\bindia\b/i.test(raw.location);
+  if (!inIndia && !(isRemote(raw) && WORLDWIDE.test(raw.location))) return false;
 
-  const internship = INTERN.test(title) || INTERN.test(raw.commitment ?? "");
+  // Companies sometimes label a senior job "internship", so the title decides.
+  if (!INTERN.test(title) && SENIOR.test(title.replace(/\bI\s*\/\s*II\b/, "I"))) return false;
+  const years = statedYears(raw.description);
+  return isInternship(raw) || !years || years.min <= MAX_YEARS;
+}
+
+const citiesOf = (raw: RawJob) => CITIES.filter(([, re]) => re.test(raw.location)).map(([name]) => name);
+const isRemote = (raw: RawJob) => raw.workMode === "Remote" || /\bremote\b/i.test(raw.location);
+const isInternship = (raw: RawJob) => INTERN.test(raw.title) || INTERN.test(raw.commitment ?? "");
+
+/** Reads the facts from any posting, including one you add by hand. */
+export function readFacts(raw: RawJob): Facts {
+  const title = raw.title.trim();
+  const roles = rolesOf(title);
+  if (roles.length === 0) roles.push("Software engineering");
+  const cities = citiesOf(raw);
+  const remote = isRemote(raw);
+  const internship = isInternship(raw);
   const graduateProgram = GRADUATE.test(title);
   const years = statedYears(raw.description);
-  // Companies sometimes label a senior job "internship", so the title decides.
-  if (!INTERN.test(title) && SENIOR.test(title.replace(/\bI\s*\/\s*II\b/, "I"))) return null;
-  if (!internship && years && years.min > MAX_YEARS) return null;
 
   // An internship or graduate title settles the level when no years are given.
   const entry = internship || graduateProgram || raw.entryLevel || ENTRY.test(title);
@@ -235,6 +255,7 @@ export function extract(raw: RawJob): Facts | null {
     openToRelatedBranches: related,
     minCgpa: cgpaOf(raw.description),
     noBacklogs: /\bno (?:active |standing |current |pending )*(?:backlogs?|arrears?)\b/i.test(raw.description),
+    topCollegesOnly: TOP_COLLEGES.test(raw.description),
     salary: salaryOf(raw),
     deadline: deadlineOf(raw.description, raw.postedAt),
   };

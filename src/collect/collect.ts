@@ -32,7 +32,7 @@ const fetchSource: Fetcher = async (source) => {
 const REFRESHED = [
   "title", "companyName", "url", "location", "description", "roles", "employment", "workMode", "cities",
   "graduateProgram", "minYears", "maxYears", "skills", "preferredSkills", "gradYears", "branches",
-  "openToRelatedBranches", "minCgpa", "noBacklogs", "salary", "deadline", "postedAt",
+  "openToRelatedBranches", "minCgpa", "noBacklogs", "topCollegesOnly", "salary", "deadline", "postedAt",
 ] as const;
 
 async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {

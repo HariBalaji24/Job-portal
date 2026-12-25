@@ -1,5 +1,8 @@
+import { creditFor } from "../collect/providers.ts";
+import { BY_HAND } from "./by-hand.ts";
+import { BRANCH_NAMES } from "./extract.ts";
 import { daysUntil, today } from "./format.ts";
-import type { JobItem } from "./queries.ts";
+import type { JobItem } from "./open-jobs.ts";
 import { EMPLOYMENT, ROLES, WORK_MODES } from "./types.ts";
 
 export const VIEWS = {
@@ -25,10 +28,19 @@ export type Filters = {
   mode: string;
   skill: string;
   type: string;
+  company: string;
+  batch: string;
+  branch: string;
+  salary: string;
+  source: "" | "companies" | "feeds" | "me";
   posted: string;
   fit: "" | "eligible" | "all";
   sort: "" | "new";
 };
+
+export const BATCHES = ["2025", "2026", "2027", "2028"];
+
+const sourceOf = (provider: string) => (provider === BY_HAND ? "me" : creditFor(provider) ? "feeds" : "companies");
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -50,6 +62,11 @@ export function parseFilters(params: Params): Filters {
     mode: oneOf("mode", WORK_MODES),
     skill: get("skill"),
     type: get("type"),
+    company: get("company"),
+    batch: oneOf("batch", BATCHES),
+    branch: oneOf("branch", BRANCH_NAMES),
+    salary: oneOf("salary", ["stated"]),
+    source: oneOf("source", ["companies", "feeds", "me"]),
     posted: oneOf("posted", ["1", "3", "7", "30"]),
     fit: oneOf("fit", ["eligible", "all"]),
     sort: oneOf("sort", ["new"]),
@@ -87,6 +104,11 @@ export function applyFilters(jobs: JobItem[], f: Filters, gradYear: number | nul
       (!f.mode || j.workMode === f.mode) &&
       (!f.skill || j.skills.includes(f.skill) || j.preferredSkills.includes(f.skill)) &&
       (!f.type || j.companyType === f.type) &&
+      (!f.company || j.companyName === f.company) &&
+      (!f.batch || j.gradYears.includes(Number(f.batch))) &&
+      (!f.branch || j.branches.includes(f.branch)) &&
+      (!f.salary || j.salary !== null) &&
+      (!f.source || sourceOf(j.provider) === f.source) &&
       (!f.posted || now - postedTime(j) < Number(f.posted) * DAY),
   );
   const shown = matching.filter(

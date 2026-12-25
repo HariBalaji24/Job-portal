@@ -3,7 +3,8 @@ import Link from "next/link";
 import { COMPANY_TYPES } from "@/collect/companies";
 import { FilterForm } from "@/components/FilterForm";
 import { JobRow } from "@/components/JobRow";
-import { applyFilters, parseFilters, VIEWS } from "@/lib/filters";
+import { BRANCH_NAMES } from "@/lib/extract";
+import { applyFilters, BATCHES, parseFilters, VIEWS } from "@/lib/filters";
 import { getJobs, getProfile } from "@/lib/queries";
 import { ALL_SKILLS } from "@/lib/skills";
 import { EMPLOYMENT, ROLES, WORK_MODES } from "@/lib/types";
@@ -52,6 +53,9 @@ export default async function Jobs({ searchParams }: PageProps<"/jobs">) {
             cities: [...new Set(jobs.flatMap((j) => j.cities).concat(f.city || []))].sort(),
             skills: used(ALL_SKILLS, jobs.flatMap((j) => j.skills).concat(f.skill)),
             types: COMPANY_TYPES,
+            companies: [...new Set(jobs.map((j) => j.companyName).concat(f.company || []))].sort((a, b) => a.localeCompare(b)),
+            batches: BATCHES,
+            branches: BRANCH_NAMES,
             employment: EMPLOYMENT,
             modes: WORK_MODES,
           }}

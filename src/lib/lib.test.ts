@@ -88,6 +88,8 @@ test("finds roles, level and place", () => {
   assert.deepEqual(facts({ title: "Embedded Engineer" }).roles, ["Software engineering"]);
   assert.deepEqual(facts({ location: "Trichy; Madurai" }).cities, ["Madurai", "Tiruchirappalli"]);
   assert.equal(facts({ title: "SDE Intern" }).employment, "Internship");
+  assert.equal(facts({ description: "Degree in CS or IT from a Tier-1 institute (IITs, NITs)" }).topCollegesOnly, true);
+  assert.equal(facts({ description: "Work with top academic institutions. B.Tech from Tier-1 college / M.S or M.Tech is preferred" }).topCollegesOnly, false);
   assert.equal(facts({ title: "Internal Tools Developer" }).employment, "Full-time");
   assert.deepEqual(facts({ location: "Gurugram; Bangalore" }).cities, ["Bengaluru", "Delhi NCR"]);
   assert.equal(facts({ location: "Remote, Worldwide" }).workMode, "Remote");

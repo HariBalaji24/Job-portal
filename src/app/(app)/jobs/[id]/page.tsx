@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { creditFor } from "@/collect/providers";
 import { TrackForm } from "@/components/TrackForm";
+import { BY_HAND } from "@/lib/by-hand";
 import { ago, experienceLabel, inDays, placeLabel, shortDate } from "@/lib/format";
 import { eligibility, match } from "@/lib/match";
 import { getHistory, getJob, getProfile } from "@/lib/queries";
@@ -26,6 +27,7 @@ const COLOR = { Eligible: "text-good", "Not eligible": "text-bad", Unknown: "tex
 export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const [job, me] = await Promise.all([load((await params).id), getProfile()]);
   if (!job) notFound();
+  const byHand = job.provider === BY_HAND;
   const { verdict, checks } = eligibility(job, me);
   const m = match(job, me);
   const history = job.application ? await getHistory(job.id) : [];
@@ -43,7 +45,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         <span className="text-ink">{experienceLabel(job)}</span>
         {job.salary && <span className="text-ink">{job.salary}</span>}
         {job.postedAt && <span>Posted {ago(job.postedAt)}</span>}
-        <span>Last seen open {ago(job.lastVerifiedAt)}</span>
+        <span>{byHand ? `Added by you ${ago(job.firstSeenAt)}` : `Last seen open ${ago(job.lastVerifiedAt)}`}</span>
         {job.deadline && <span className="font-medium text-ink">Closes {inDays(job.deadline)}, {shortDate(job.deadline)}</span>}
       </p>
       {job.expiredAt && (
@@ -65,7 +67,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
           <section>
             <h2 className="heading border-b-2 border-ink pb-2">Your application</h2>
             <div className="mt-4">
-              <TrackForm jobId={job.id} application={job.application} />
+              <TrackForm jobId={job.id} application={job.application} byHand={byHand} />
             </div>
             {history.length > 1 && (
               <p className="mt-3 text-mute">{history.map((h) => `${h.status} ${shortDate(h.at)}`).join(", then ")}</p>
@@ -129,7 +131,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         </div>
         <section>
           <h2 className="heading border-b-2 border-ink pb-2">The posting</h2>
-          <p className="mt-4 max-w-prose break-words whitespace-pre-line">{job.description || "The company gave no description."}</p>
+          <p className="mt-4 max-w-prose break-words whitespace-pre-line">{job.description || byHand ? "You did not paste a description." : "The company gave no description."}</p>
         </section>
       </div>
     </>

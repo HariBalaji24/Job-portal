@@ -8,8 +8,8 @@ const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const list = (name: string) => text(name).array().notNull().default(sql`'{}'::text[]`);
 
-// Row level security is on with no policies, so Supabase's public API can read
-// nothing. The app connects as the table owner, which is not restricted.
+// Row level security is on, so Supabase's public API can read nothing. The live
+// app connects as career_app, which needs a policy on every table. See the README.
 
 /** One company board or job feed that the collector reads. */
 export const sources = pgTable(
@@ -71,6 +71,7 @@ export const jobs = pgTable(
     openToRelatedBranches: boolean("open_to_related_branches").notNull(),
     minCgpa: real("min_cgpa"),
     noBacklogs: boolean("no_backlogs").notNull(),
+    topCollegesOnly: boolean("top_colleges_only").notNull().default(false),
     salary: text("salary"),
     deadline: date("deadline", { mode: "string" }),
 
@@ -115,6 +116,31 @@ export const statusHistory = pgTable(
   },
   (t) => [index("status_history_job").on(t.jobId)],
 ).enableRLS();
+
+/** Dates you add yourself, such as a hiring test or a walk-in. */
+export const events = pgTable("events", {
+  id: serial("id").primaryKey(),
+  day: date("day", { mode: "string" }).notNull(),
+  title: text("title").notNull(),
+  link: text("link").notNull().default(""),
+}).enableRLS();
+
+/** Phones and laptops that get alerts. */
+export const devices = pgTable("devices", {
+  endpoint: text("endpoint").primaryKey(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  addedAt: at("added_at").notNull().defaultNow(),
+}).enableRLS();
+
+/** A single row: the keys that sign alerts, and what has been sent. */
+export const alerts = pgTable("alerts", {
+  id: integer("id").primaryKey().default(1),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+  jobsSentAt: at("jobs_sent_at").notNull().defaultNow(),
+  datesSentOn: date("dates_sent_on", { mode: "string" }),
+}).enableRLS();
 
 /** A single row, because the app has a single user. */
 export const profile = pgTable("profile", {

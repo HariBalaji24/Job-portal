@@ -26,9 +26,9 @@ function Select({ name, label, value, any, options }: { name: string; label: str
 }
 
 /** Every filter lives in the URL, so a filtered page can be bookmarked. */
-export function FilterForm({ filters: f, options }: { filters: Filters; options: Record<"roles" | "cities" | "skills" | "types" | "employment" | "modes", readonly string[]> }) {
+export function FilterForm({ filters: f, options }: { filters: Filters; options: Record<"roles" | "cities" | "skills" | "types" | "employment" | "modes" | "companies" | "batches" | "branches", readonly string[]> }) {
   const form = useRef<HTMLFormElement>(null);
-  const more = [f.years, f.employment, f.mode, f.skill, f.type, f.posted, f.fit].filter(Boolean).length;
+  const more = [f.fit, f.years, f.employment, f.mode, f.skill, f.type, f.company, f.batch, f.branch, f.salary, f.source, f.posted].filter(Boolean).length;
   return (
     <Form ref={form} action="/jobs" scroll={false} onChange={(e) => (e.target as HTMLElement).tagName === "SELECT" && form.current?.requestSubmit()}>
       <input type="hidden" name="view" value={f.view} />
@@ -49,7 +49,12 @@ export function FilterForm({ filters: f, options }: { filters: Filters; options:
           <Select name="employment" label="Type" value={f.employment} any="Any" options={options.employment} />
           <Select name="mode" label="Work mode" value={f.mode} any="Any" options={options.modes} />
           <Select name="skill" label="Skill" value={f.skill} any="Any" options={options.skills} />
-          <Select name="type" label="Company" value={f.type} any="Any" options={options.types} />
+          <Select name="company" label="Company" value={f.company} any="Any" options={options.companies} />
+          <Select name="type" label="Company kind" value={f.type} any="Any" options={options.types} />
+          <Select name="batch" label="Batch named" value={f.batch} any="Any" options={options.batches} />
+          <Select name="branch" label="Branch named" value={f.branch} any="Any" options={options.branches} />
+          <Select name="salary" label="Salary" value={f.salary} any="Any" options={[["stated", "Only if stated"]]} />
+          <Select name="source" label="Found on" value={f.source} any="Anywhere" options={[["companies", "Company career sites"], ["feeds", "Job feeds"], ["me", "Added by you"]]} />
           <Select name="posted" label="Posted" value={f.posted} any="Any time" options={[["1", "Last 24 hours"], ["3", "Last 3 days"], ["7", "Last 7 days"], ["30", "Last 30 days"]]} />
         </div>
       </details>

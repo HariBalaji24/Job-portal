@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -8,7 +8,9 @@ import { collectAll, collectSource } from "@/collect/collect";
 import { COMPANY_TYPES } from "@/collect/companies";
 import { boardFromUrl } from "@/collect/providers";
 import { getDb } from "@/db";
-import { applications, profile, sources, statusHistory } from "@/db/schema";
+import { applications, devices, events, jobs, profile, sources, statusHistory } from "@/db/schema";
+import { addDevice, sendToAll } from "@/lib/alerts";
+import { addByHand, BY_HAND, HAND_FIELDS, jobsFromCsv, problemWith, type HandJob } from "@/lib/by-hand";
 import { ALL_CITIES } from "@/lib/extract";
 import { today } from "@/lib/format";
 import { COOKIE, createToken, isPassword, SESSION_DAYS } from "@/lib/session";
@@ -56,8 +58,89 @@ export async function setStatus(jobId: number, status: Status) {
 
 export async function untrack(jobId: number) {
   await requireUser();
-  await getDb().delete(applications).where(eq(applications.jobId, jobId));
+  const db = getDb();
+  await db.delete(applications).where(eq(applications.jobId, jobId));
+  // A job you added yourself exists only because you track it.
+  const byHand = db.select({ id: sources.id }).from(sources).where(eq(sources.provider, BY_HAND));
+  const gone = await db.delete(jobs).where(and(eq(jobs.id, jobId), inArray(jobs.sourceId, byHand))).returning({ id: jobs.id });
   refresh();
+  if (gone.length) redirect("/applications");
+}
+
+export async function addJob(_state: string | null, form: FormData): Promise<string> {
+  await requireUser();
+  const job = Object.fromEntries(HAND_FIELDS.map((key) => [key, str(form, key)])) as HandJob;
+  const problem = problemWith(job);
+  if (problem) return `Not added: ${problem}.`;
+  const { id } = await addByHand(getDb(), job);
+  refresh();
+  redirect(`/jobs/${id}`);
+}
+
+export async function importJobs(_state: string | null, form: FormData): Promise<string> {
+  await requireUser();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return "Choose a CSV file first.";
+  const list = jobsFromCsv(await file.text());
+  if (typeof list === "string") return list;
+  if (list.length > 300) return `That file has ${list.length} jobs. The most at one time is 300.`;
+  let added = 0;
+  let known = 0;
+  const problems: string[] = [];
+  for (const [i, job] of list.entries()) {
+    const problem = problemWith(job);
+    if (problem) problems.push(`job ${i + 1}: ${problem}`);
+    else if ((await addByHand(getDb(), job)).isNew) added++;
+    else known++;
+  }
+  refresh();
+  return [
+    `Added ${added}.`,
+    known && `${known} already here, now saved.`,
+    problems.length && `Skipped ${problems.length}: ${problems.slice(0, 5).join("; ")}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export async function addEvent(_state: string | null, form: FormData): Promise<string> {
+  await requireUser();
+  const [day, title, link] = [str(form, "day"), str(form, "title").slice(0, 200), str(form, "link").slice(0, 2000)];
+  if (!isDate(day) || !title) return "Enter a date and what happens on it.";
+  if (link && !/^https?:\/\//i.test(link)) return "The link must start with https://.";
+  await getDb().insert(events).values({ day, title, link });
+  refresh();
+  return "Added.";
+}
+
+export async function removeEvent(id: number) {
+  await requireUser();
+  await getDb().delete(events).where(eq(events.id, id));
+  refresh();
+}
+
+/** Turns alerts on for one browser and sends the first one to it. */
+export async function alertsOn(sub: PushSubscriptionJSON): Promise<boolean> {
+  await requireUser();
+  const { endpoint, keys } = sub;
+  if (!endpoint?.startsWith("https://") || !keys?.p256dh || !keys.auth) throw new Error("Bad subscription");
+  await addDevice(getDb(), { endpoint, p256dh: keys.p256dh, auth: keys.auth });
+  refresh();
+  return testAlert(endpoint);
+}
+
+export async function alertsOff(endpoint: string) {
+  await requireUser();
+  await getDb().delete(devices).where(eq(devices.endpoint, endpoint));
+  refresh();
+}
+
+export async function testAlert(endpoint: string): Promise<boolean> {
+  await requireUser();
+  const db = getDb();
+  const list = await db.select().from(devices).where(eq(devices.endpoint, endpoint));
+  const sent = await sendToAll(db, list, { title: "Alerts are on", body: "New matching jobs and close dates will show up like this.", url: "/" });
+  return sent > 0;
 }
 
 export async function saveApplication(jobId: number, form: FormData) {
@@ -108,6 +191,7 @@ export async function saveProfile(_state: string | null, form: FormData): Promis
     roles: chosen("roles", ROLES),
     cities: chosen("cities", ALL_CITIES),
     openToRemote: form.get("openToRemote") === "on",
+    alertScore: number("alertScore", 0, 100) ?? 70,
     resume: str(form, "resume").slice(0, 50_000),
   };
   await getDb().insert(profile).values({ id: 1, data }).onConflictDoUpdate({ target: profile.id, set: { data } });

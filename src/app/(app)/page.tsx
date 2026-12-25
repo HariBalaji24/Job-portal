@@ -2,36 +2,32 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JobRow } from "@/components/JobRow";
 import { Radar } from "@/components/Radar";
+import { addDays, agenda, FOLLOW_UP_DAYS } from "@/lib/agenda";
 import { applyFilters, parseFilters, postedLately } from "@/lib/filters";
 import { daysUntil, experienceLabel, inDays, placeLabel } from "@/lib/format";
-import { getApplications, getJobs, getProfile } from "@/lib/queries";
+import { getApplications, getEvents, getJobs, getProfile } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Today" };
 
-const FOLLOW_UP_DAYS = 10;
 /** More marks than this crowd the radar. */
 const SHOWN = 60;
 
 export default async function Today() {
   const me = await getProfile();
-  const [jobs, applied] = await Promise.all([getJobs(me), getApplications()]);
+  const [jobs, applied, own] = await Promise.all([getJobs(me), getApplications(), getEvents()]);
   const { shown } = applyFilters(jobs, parseFilters({}), me.gradYear);
   const fresh = postedLately(shown);
   const open = shown.filter((j) => !j.status);
 
-  const agenda = applied
-    .flatMap((a) => {
-      const items: { key: string; day: string; text: string; id: number }[] = [];
-      const what = `${a.title} at ${a.companyName}`;
-      if (a.nextStepOn) items.push({ key: `n${a.jobId}`, id: a.jobId, day: a.nextStepOn, text: `${a.nextStep || a.status}: ${what}` });
-      if (a.status === "Saved" && a.deadline) items.push({ key: `d${a.jobId}`, id: a.jobId, day: a.deadline, text: `Applications close: ${what}` });
-      return items;
-    })
-    .filter((i) => daysUntil(i.day) >= 0 && daysUntil(i.day) <= 14)
-    .sort((a, b) => a.day.localeCompare(b.day));
-  const quiet = applied.filter(
-    (a) => a.status === "Applied" && !a.nextStepOn && a.appliedOn && -daysUntil(a.appliedOn) >= FOLLOW_UP_DAYS,
-  );
+  const dates = agenda(applied, own);
+  const attention = [
+    ...dates
+      .filter((i) => i.kind !== "follow-up" && daysUntil(i.day) >= 0 && daysUntil(i.day) <= 14)
+      .map((i) => ({ ...i, when: inDays(i.day) })),
+    ...dates
+      .filter((i) => i.kind === "follow-up" && daysUntil(i.day) <= 0)
+      .map((i) => ({ ...i, when: `applied ${inDays(addDays(i.day, -FOLLOW_UP_DAYS))}` })),
+  ];
 
   if (jobs.length === 0) {
     return (
@@ -74,24 +70,21 @@ export default async function Today() {
         />
       </section>
       <div className="grid gap-10">
-        {(agenda.length > 0 || quiet.length > 0) && (
+        {attention.length > 0 && (
           <section>
-            <h2 className="heading border-b-2 border-ink pb-2">Needs your attention</h2>
+            <div className="flex items-baseline justify-between border-b-2 border-ink pb-2">
+              <h2 className="heading">Needs your attention</h2>
+              <Link href="/applications/calendar" className="link">
+                Calendar
+              </Link>
+            </div>
             <ul className="divide-y divide-line">
-              {agenda.map((i) => (
+              {attention.map((i) => (
                 <li key={i.key} className="flex justify-between gap-4 py-3">
-                  <Link href={`/jobs/${i.id}`} className="underline-offset-4 hover:underline">
+                  <Link href={i.href ?? "/applications/calendar"} className="underline-offset-4 hover:underline">
                     {i.text}
                   </Link>
-                  <span className="shrink-0 font-medium">{inDays(i.day)}</span>
-                </li>
-              ))}
-              {quiet.map((a) => (
-                <li key={`q${a.jobId}`} className="flex justify-between gap-4 py-3">
-                  <Link href={`/jobs/${a.jobId}`} className="underline-offset-4 hover:underline">
-                    Follow up: {a.title} at {a.companyName}
-                  </Link>
-                  <span className="shrink-0 text-mute">applied {inDays(a.appliedOn!)}</span>
+                  <span className="shrink-0 font-medium">{i.when}</span>
                 </li>
               ))}
             </ul>

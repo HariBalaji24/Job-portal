@@ -1,7 +1,9 @@
-import { and, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
+import { desc, eq, getTableColumns, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/index.ts";
-import { applications, fetchRuns, jobs, profile, sources, statusHistory } from "../db/schema.ts";
-import { eligibility, match, type Verdict } from "./match.ts";
+import { applications, devices, events, fetchRuns, jobs, profile, sources, statusHistory } from "../db/schema.ts";
+import { alertState } from "./alerts.ts";
+import { BY_HAND } from "./by-hand.ts";
+import { listColumns, openJobs, trackedJobs, type JobItem } from "./open-jobs.ts";
 import { EMPTY_PROFILE, type Profile, type Status } from "./types.ts";
 import { requireUser } from "./user.ts";
 
@@ -13,45 +15,9 @@ export async function getProfile(): Promise<Profile> {
   return { ...EMPTY_PROFILE, ...row?.data };
 }
 
-// Lists leave out the two large columns.
-const omit = <T extends object, K extends keyof T>(from: T, ...keys: K[]) =>
-  Object.fromEntries(Object.entries(from).filter(([key]) => !keys.includes(key as K))) as Omit<T, K>;
-const listColumns = omit(getTableColumns(jobs), "description", "search");
-
-const listQuery = () =>
-  getDb()
-    .select({ ...listColumns, provider: sources.provider, companyType: sources.companyType, status: applications.status })
-    .from(jobs)
-    .innerJoin(sources, eq(sources.id, jobs.sourceId))
-    .leftJoin(applications, eq(applications.jobId, jobs.id));
-
-type Row = Awaited<ReturnType<typeof listQuery>>[number];
-export type JobItem = Row & { verdict: Verdict; score: number; have: string[]; missing: string[] };
-
-export function rank(row: Row, me: Profile): JobItem {
-  const { score, have, missing } = match(row, me);
-  return { ...row, verdict: eligibility(row, me).verdict, score, have, missing };
-}
-
-/** Open jobs, one per company, title and place. Companies often repost. */
 export async function getJobs(me: Profile, q = ""): Promise<JobItem[]> {
   await requireUser();
-  const rows = await listQuery().where(
-    and(
-      isNull(jobs.expiredAt),
-      sql`(${jobs.deadline} is null or ${jobs.deadline} >= current_date)`,
-      q ? sql`${jobs.search} @@ websearch_to_tsquery('english', ${q})` : undefined,
-    ),
-  );
-  const unique = new Map<string, Row>();
-  for (const row of rows) {
-    const key = [row.companyName, row.title, ...row.cities.toSorted()].join("|").toLowerCase();
-    const other = unique.get(key);
-    const newer = !other || (row.postedAt ?? row.firstSeenAt) > (other.postedAt ?? other.firstSeenAt);
-    // Never hide the copy you are tracking.
-    if (!other || (row.status && !other.status) || (newer && !other.status)) unique.set(key, row);
-  }
-  return [...unique.values()].map((row) => rank(row, me));
+  return openJobs(getDb(), me, q);
 }
 
 export async function getJob(id: number) {
@@ -68,20 +34,27 @@ export async function getJob(id: number) {
 
 export async function getApplications() {
   await requireUser();
-  return getDb()
-    .select({
-      ...getTableColumns(applications),
-      title: jobs.title,
-      companyName: jobs.companyName,
-      url: jobs.url,
-      deadline: jobs.deadline,
-      expiredAt: jobs.expiredAt,
-    })
-    .from(applications)
-    .innerJoin(jobs, eq(jobs.id, applications.jobId))
-    .orderBy(desc(applications.updatedAt));
+  return trackedJobs(getDb()).orderBy(desc(applications.updatedAt));
 }
-export type ApplicationItem = Awaited<ReturnType<typeof getApplications>>[number];
+
+export async function getEvents() {
+  await requireUser();
+  return getDb().select().from(events).orderBy(events.day);
+}
+
+/** The public signing key, and the devices that get alerts. */
+export async function getAlertSetup() {
+  await requireUser();
+  const db = getDb();
+  const [state, list] = await Promise.all([alertState(db), db.select({ endpoint: devices.endpoint }).from(devices)]);
+  return { publicKey: state.publicKey, endpoints: list.map((d) => d.endpoint) };
+}
+
+/** Every status change, for the Stats page. */
+export async function getAllHistory() {
+  await requireUser();
+  return getDb().select().from(statusHistory);
+}
 
 export async function getHistory(jobId: number): Promise<{ status: Status; at: Date }[]> {
   await requireUser();
@@ -99,9 +72,12 @@ export async function getSources() {
     db
       .select({
         ...getTableColumns(sources),
-        open: sql<number>`(select count(*)::int from ${jobs} where ${jobs.sourceId} = ${sources.id} and ${jobs.expiredAt} is null)`,
+// Reposts count once, as in the job list. The names are written out, because
+        // Drizzle shortens them here and "id" would mean the job's own.
+        open: sql<number>`(select count(distinct (lower(jobs.title), jobs.cities))::int from jobs where jobs.source_id = sources.id and jobs.expired_at is null)`,
       })
       .from(sources)
+      .where(ne(sources.provider, BY_HAND))
       .orderBy(sources.company),
     db
       .select({

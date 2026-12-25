@@ -22,8 +22,8 @@ export function ago(date: Date, now = Date.now()) {
   return `${Math.floor(days / 30)} months ago`;
 }
 
-export function inDays(day: string) {
-  const n = daysUntil(day);
+export function inDays(day: string, from = today()) {
+  const n = daysUntil(day, from);
   if (n < 0) return n === -1 ? "yesterday" : `${-n} days ago`;
   return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
 }

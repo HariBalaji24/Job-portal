@@ -26,6 +26,9 @@ npm run dev
 | Reading facts from a posting | `src/lib/extract.ts`, `src/lib/skills.ts` |
 | Eligibility and match score | `src/lib/match.ts` |
 | Resume tailoring | `src/lib/tailor.ts` |
+| Phone alerts | `src/lib/alerts.ts`, `public/sw.js` |
+| Calendar dates | `src/lib/agenda.ts` |
+| Jobs you add yourself | `src/lib/by-hand.ts` |
 | Tables | `src/db/schema.ts`. Run `npm run db:generate` after a change |
 
 Rules it follows:
@@ -37,6 +40,7 @@ Rules it follows:
 - "Not eligible" needs a stated rule that you do not meet. Anything unclear is marked for you to check.
 - Tailoring only reorders your resume. It cannot add a claim.
 - It never submits an application.
+- Alerts go out after a scheduled check, between 8 in the morning and 10 at night, Indian time. Each new job is announced once.
 - Jobs from Himalayas, Jobicy and Remote OK show their name and link back, as their terms ask.
 
 Your profile, resume and applications live only in the database. Keep them out of this repository.
@@ -47,4 +51,6 @@ The app runs on Vercel and the database on Supabase, both on free plans. Vercel 
 
 The app signs in to the database as `career_app`, a role that can read and write these tables and nothing else. Row level security is on for every table, so Supabase's public API cannot read them. After adding a table, enable security on it and give that role a policy.
 
-Every 3 hours a Supabase cron job named `collect-jobs` sends a request to `/api/collect` with the key from `CRON_SECRET`. The key and the app's address are kept in Supabase Vault as `collect_key` and `app_url`.
+Every 3 hours a Supabase cron job named `collect-jobs` sends a request to `/api/collect` with the key from `CRON_SECRET`. The key and the app's address are kept in Supabase Vault as `collect_key` and `app_url`. A second job, `collect-jobs-retry`, runs 20 minutes later and does nothing if the first one worked.
+
+The keys that sign alerts are made on first use and stay in the `alerts` table.

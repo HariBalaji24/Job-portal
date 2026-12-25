@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { COMPANY_TYPES } from "@/collect/companies";
-import { isProvider, PROVIDERS } from "@/collect/providers";
+import { creditFor, isProvider, PROVIDERS } from "@/collect/providers";
 import { AddSource, RefreshButton, SourceToggle } from "@/components/SourceControls";
 import { ago, shortDate } from "@/lib/format";
 import { getSources } from "@/lib/queries";
@@ -69,7 +70,14 @@ export default async function Sources() {
                 <div className="min-w-0">
                   <p className={s.enabled ? "font-medium" : "text-mute"}>{s.company}</p>
                   <p className="text-mute">
-                    {isProvider(s.provider) ? PROVIDERS[s.provider].label : s.provider}, {s.open} fitting {s.open === 1 ? "job" : "jobs"}
+                    {isProvider(s.provider) ? PROVIDERS[s.provider].label : s.provider},{" "}
+                    {s.open > 0 && !creditFor(s.provider) ? (
+                      <Link href={`/jobs?${new URLSearchParams({ company: s.company, fit: "all" })}`} className="link">
+                        {s.open} fitting {s.open === 1 ? "job" : "jobs"}
+                      </Link>
+                    ) : (
+                      `${s.open} fitting jobs`
+                    )}
                     {!s.enabled && ", paused"}
                     {s.lastError && <span className="text-bad">, last error: {s.lastError}</span>}
                   </p>

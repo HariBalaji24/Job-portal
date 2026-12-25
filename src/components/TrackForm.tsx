@@ -6,7 +6,7 @@ import { STATUSES, type Status } from "@/lib/types";
 
 type Application = { status: Status; appliedOn: string | null; nextStep: string; nextStepOn: string | null; notes: string };
 
-export function TrackForm({ jobId, application: a }: { jobId: number; application: Application | null }) {
+export function TrackForm({ jobId, application: a, byHand }: { jobId: number; application: Application | null; byHand: boolean }) {
   const [pending, start] = useTransition();
   if (!a) {
     return (
@@ -53,7 +53,7 @@ export function TrackForm({ jobId, application: a }: { jobId: number; applicatio
         <button
           type="button"
           disabled={pending}
-          onClick={() => confirm("Stop tracking this job? Its notes, history and tailored resume will be deleted.") && start(() => untrack(jobId))}
+          onClick={() => confirm(`Stop tracking this job? Its notes, history and tailored resume will be deleted.${byHand ? " You added this job yourself, so the job goes too." : ""}`) && start(() => untrack(jobId))}
           className="btn"
         >
           Stop tracking

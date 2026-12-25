@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AddJob } from "@/components/AddJob";
+import { TrackerTabs } from "@/components/TrackerTabs";
 import { inDays, shortDate } from "@/lib/format";
 import { getApplications } from "@/lib/queries";
 import { STATUSES } from "@/lib/types";
@@ -12,8 +14,10 @@ export default async function Applications() {
   return (
     <>
       <h1 className="title">Tracker</h1>
+      <TrackerTabs active="/applications" />
+      <AddJob open={all.length === 0} />
       {all.length === 0 ? (
-        <p className="mt-3 max-w-prose">
+        <p className="mt-6 max-w-prose">
           Nothing tracked yet. Save a job from the{" "}
           <Link href="/jobs" className="link">
             job list
@@ -21,7 +25,7 @@ export default async function Applications() {
           and it will appear here.
         </p>
       ) : (
-        <div className="mt-6 grid gap-10">
+        <div className="mt-8 grid gap-10">
           {groups
             .filter((g) => g.items.length)
             .map((g) => (

@@ -37,9 +37,9 @@ City | email | links
 ### Role, company | dates
 - What you did`;
 
-type Props = { me: Profile; skills: readonly string[]; roles: readonly string[]; cities: readonly string[] };
+type Props = { me: Profile; branches: readonly string[]; skills: readonly string[]; roles: readonly string[]; cities: readonly string[] };
 
-export function ProfileForm({ me, skills, roles, cities }: Props) {
+export function ProfileForm({ me, branches, skills, roles, cities }: Props) {
   const [note, action, pending] = useActionState(saveProfile, null);
   const number = (name: keyof Profile, label: string, step = 1) => (
     <label>
@@ -59,7 +59,7 @@ export function ProfileForm({ me, skills, roles, cities }: Props) {
           Branch
           <select name="branch" defaultValue={me.branch} className="field">
             <option value="">Not set</option>
-            {["CSE", "IT", "ECE", "EEE", "Mechanical"].map((b) => (
+            {branches.map((b) => (
               <option key={b}>{b}</option>
             ))}
           </select>
@@ -69,6 +69,7 @@ export function ProfileForm({ me, skills, roles, cities }: Props) {
         {number("activeBacklogs", "Active backlogs")}
         {number("years", "Years of experience", 0.5)}
         {number("stretchYears", "Also show jobs asking up to (years)")}
+        {number("alertScore", "Alert me from this match score")}
       </div>
       <Choices legend="Roles you want" name="roles" options={roles} chosen={me.roles} />
       <Choices legend="Skills you have" name="skills" options={skills} chosen={me.skills} />

@@ -57,6 +57,10 @@ export function eligibility(job: Facts, me: Profile): { verdict: Verdict; checks
       verdict: me.activeBacklogs === null ? "Unknown" : me.activeBacklogs === 0 ? "Eligible" : "Not eligible",
     });
   }
+  if (job.topCollegesOnly) {
+    // Colleges have no official tiers, so only you can answer this one.
+    checks.push({ label: "College", asks: "A top-tier college", have: "Check yours", verdict: "Unknown" });
+  }
 
   const verdict = checks.some((c) => c.verdict === "Not eligible")
     ? "Not eligible"

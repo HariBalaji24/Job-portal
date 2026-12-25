@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { creditFor } from "@/collect/providers";
 import { ago, experienceLabel, inDays, placeLabel } from "@/lib/format";
-import type { JobItem } from "@/lib/queries";
+import type { JobItem } from "@/lib/open-jobs";
 import { postedTime } from "@/lib/filters";
 import { TrackButton } from "./TrackButton";
 
