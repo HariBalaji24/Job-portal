@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { eq, isNull, lt, or, sql } from "drizzle-orm";
 import * as webpush from "web-push";
 import type { Db } from "../db/index.ts";
 import { alerts, devices, events, profile } from "../db/schema.ts";
@@ -86,7 +86,8 @@ export async function sendAlerts(db: Db, now = new Date(), send: Sender = push):
   const [claimed] = await db
     .update(alerts)
     .set({ jobsSentAt: now })
-    .where(and(eq(alerts.id, state.id), eq(alerts.jobsSentAt, state.jobsSentAt)))
+    // A JavaScript date has no microseconds, so compare without them.
+    .where(sql`date_trunc('milliseconds', ${alerts.jobsSentAt}) = ${state.jobsSentAt.toISOString()}::timestamptz`)
     .returning();
   if (claimed) {
     const [row] = await db.select().from(profile).limit(1);

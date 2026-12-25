@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import type { Db } from "../db/index.ts";
@@ -40,7 +40,8 @@ test("sends each new match once, and never at night", async () => {
   await add("https://a.in/old", { title: "Old React Developer" }, morning(-5));
   assert.deepEqual(await sendAlerts(db, morning(), send), [], "no device, nothing sent");
   await addDevice(db, { endpoint: "https://push/1", p256dh: "k", auth: "a" });
-  await db.update(schema.alerts).set({ jobsSentAt: morning(-1) });
+  // Postgres keeps microseconds, which a JavaScript date drops.
+  await db.update(schema.alerts).set({ jobsSentAt: sql`'2027-02-28T04:30:00.123456Z'::timestamptz` });
 
   const id = await add("https://a.in/new", {}, morning());
   await add("https://a.in/weak", { title: "PHP Developer", description: "PHP. 3 years of experience", location: "Kolkata" }, morning());
