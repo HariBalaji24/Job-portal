@@ -32,10 +32,11 @@ export type Filters = {
   batch: string;
   branch: string;
   salary: string;
+  closing: "" | "soon" | "later" | "unknown";
   source: "" | "companies" | "feeds" | "me";
   posted: string;
   fit: "" | "eligible" | "all";
-  sort: "" | "new";
+  sort: "" | "new" | "resume";
 };
 
 export const BATCHES = ["2025", "2026", "2027", "2028"];
@@ -66,15 +67,19 @@ export function parseFilters(params: Params): Filters {
     batch: oneOf("batch", BATCHES),
     branch: oneOf("branch", BRANCH_NAMES),
     salary: oneOf("salary", ["stated"]),
+    closing: oneOf("closing", ["soon", "later", "unknown"]),
     source: oneOf("source", ["companies", "feeds", "me"]),
     posted: oneOf("posted", ["1", "3", "7", "30"]),
     fit: oneOf("fit", ["eligible", "all"]),
-    sort: oneOf("sort", ["new"]),
+    sort: oneOf("sort", ["new", "resume"]),
   };
 }
 
 const DAY = 864e5;
 export const postedTime = (job: JobItem) => (job.postedAt ?? job.firstSeenAt).getTime();
+
+/** Soon means within 7 days. */
+export const closing = (job: JobItem) => (!job.deadline ? "unknown" : daysUntil(job.deadline) <= 7 ? "soon" : "later");
 
 /** Posted today or yesterday, Indian time. */
 export const postedLately = (jobs: JobItem[]) => jobs.filter((j) => daysUntil(today(new Date(postedTime(j)))) >= -1);
@@ -108,6 +113,7 @@ export function applyFilters(jobs: JobItem[], f: Filters, gradYear: number | nul
       (!f.batch || j.gradYears.includes(Number(f.batch))) &&
       (!f.branch || j.branches.includes(f.branch)) &&
       (!f.salary || j.salary !== null) &&
+      (!f.closing || closing(j) === f.closing) &&
       (!f.source || sourceOf(j.provider) === f.source) &&
       (!f.posted || now - postedTime(j) < Number(f.posted) * DAY),
   );
@@ -115,7 +121,9 @@ export function applyFilters(jobs: JobItem[], f: Filters, gradYear: number | nul
     (j) => f.fit === "all" || (f.fit === "eligible" ? j.verdict === "Eligible" : j.verdict !== "Not eligible"),
   );
   shown.sort((a, b) =>
-    f.sort === "new" ? postedTime(b) - postedTime(a) : b.score - a.score || postedTime(b) - postedTime(a),
+    f.sort === "new"
+      ? postedTime(b) - postedTime(a)
+      : (f.sort === "resume" && (b.closeness ?? 0) - (a.closeness ?? 0)) || b.score - a.score || postedTime(b) - postedTime(a),
   );
   return { shown, hidden: matching.length - shown.length };
 }

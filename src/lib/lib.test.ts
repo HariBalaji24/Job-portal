@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { extract, graduationYears, htmlToText, statedYears } from "./extract.ts";
+import { applyFilters, parseFilters } from "./filters.ts";
+import { today } from "./format.ts";
 import { eligibility, match } from "./match.ts";
+import type { JobItem } from "./open-jobs.ts";
 import { skillsIn } from "./skills.ts";
 import { coverage, tailor } from "./tailor.ts";
 import { EMPTY_PROFILE, type Profile, type RawJob } from "./types.ts";
@@ -104,6 +107,8 @@ test("reads eligibility rules", () => {
   assert.equal(f.minCgpa, 7.5);
   assert.equal(f.noBacklogs, true);
   assert.equal(f.deadline, "2026-12-31");
+  assert.equal(facts({ description: "Apply by 31 December 2026", deadline: "2027-02-01" }).deadline, "2026-12-31", "the posting's own words win");
+  assert.equal(facts({ deadline: "2027-02-01" }).deadline, "2027-02-01");
   assert.equal(facts({ description: "Salary ₹8–12 LPA" }).salary, "₹8–12 LPA");
   assert.equal(facts({ description: "GPA 3.5/4.0" }).minCgpa, null);
 });
@@ -132,13 +137,26 @@ test("gives one of three verdicts", () => {
   assert.equal(verdict("0 years experience. CGPA of 8.5 required"), "Not eligible");
 });
 
+test("filters by last date and orders by likeness to the resume", () => {
+  const job = (id: number, days: number | null, closeness: number | null) =>
+    ({ ...facts(), id, closeness, score: 50, verdict: "Eligible", postedAt: null, firstSeenAt: new Date(), provider: "lever",
+      deadline: days === null ? null : today(new Date(Date.now() + days * 864e5)) }) as unknown as JobItem;
+  const jobs = [job(1, null, 0.5), job(2, 0, 0.7), job(3, 7, null), job(4, 8, 0.6)];
+  const ids = (params: Record<string, string>) => applyFilters(jobs, parseFilters({ sort: "resume", ...params }), 2027).shown.map((j) => j.id);
+  assert.deepEqual(ids({}), [2, 4, 1, 3]);
+  assert.deepEqual(ids({ closing: "soon" }), [2, 3]);
+  assert.deepEqual(ids({ closing: "later" }), [4]);
+  assert.deepEqual(ids({ closing: "unknown" }), [1]);
+  assert.deepEqual(ids({ closing: "nonsense" }).length, 4);
+});
+
 test("scores better fits higher and explains gaps", () => {
   const now = new Date("2026-12-21T00:00:00Z");
   const at = { postedAt: new Date("2026-12-20T00:00:00Z"), firstSeenAt: now };
-  const good = match({ ...facts({ title: "Full Stack Developer", description: "0-1 years experience. React, Node.js, SQL. 2027 batch" }), ...at }, me, now);
-  const poor = match({ ...facts({ title: "QA Engineer", location: "Pune", description: "3 years experience. Selenium, Java" }), ...at }, me, now);
+  const good = match({ ...facts({ title: "Full Stack Developer", description: "0-1 years experience. React, Node.js, SQL. 2027 batch" }), ...at, closeness: 0.8 }, me, now);
+  const poor = match({ ...facts({ title: "QA Engineer", location: "Pune", description: "3 years experience. Selenium, Java" }), ...at, closeness: 0.4 }, me, now);
   assert.ok(good.score >= 95, String(good.score));
-  const thin = match({ ...facts({ title: "Full Stack Developer", description: "0-1 years experience. React. 2027 batch" }), ...at }, me, now);
+  const thin = match({ ...facts({ title: "Full Stack Developer", description: "0-1 years experience. React. 2027 batch" }), ...at, closeness: 0.8 }, me, now);
   assert.ok(thin.score < good.score, "one matching skill is weaker evidence than several");
   assert.ok(poor.score < 40, String(poor.score));
   assert.deepEqual(poor.missing, ["Java", "Selenium"]);

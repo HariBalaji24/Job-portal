@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { applications, jobs, sources, statusHistory } from "../db/schema.ts";
+import { rater } from "./closeness.ts";
 import { readFacts } from "./extract.ts";
 
 /** The source of jobs you add yourself. The collector never reads or closes it. */
@@ -36,6 +37,7 @@ export async function addByHand(db: Db, job: HandJob): Promise<{ id: number; isN
           ...text,
           ...facts,
           deadline: job.deadline || facts.deadline,
+          closeness: (await rater(tx))(text),
           sourceId: source.id,
           externalId: job.link,
           companyName: job.company.slice(0, 100),

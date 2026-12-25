@@ -1,4 +1,5 @@
 import { extract, htmlToText } from "../lib/extract.ts";
+import { today } from "../lib/format.ts";
 import type { RawJob, WorkMode } from "../lib/types.ts";
 
 type Provider = {
@@ -72,6 +73,12 @@ const iso = (value: string | number | null | undefined) => {
   return time && !Number.isNaN(time.getTime()) ? time.toISOString() : null;
 };
 
+/** The day in India. */
+const dayOf = (value: string | number | null | undefined) => {
+  const time = iso(value);
+  return time && today(new Date(time));
+};
+
 /** Career sites write "0 - 1", "2+ Years" or "Fresher". Only bare numbers need the word "years". */
 const experienceLine = (value: string | null | undefined) => {
   const text = value?.trim();
@@ -119,6 +126,7 @@ export const PROVIDERS = {
           content?: string;
           first_published?: string;
           updated_at?: string;
+          application_deadline?: string | null;
         }[];
       }>(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(token)}/jobs?content=true`);
       return listOf(data.jobs).map((j) => ({
@@ -129,6 +137,7 @@ export const PROVIDERS = {
         location: j.location?.name ?? "",
         description: htmlToText(j.content ?? ""),
         postedAt: iso(j.first_published ?? j.updated_at),
+        deadline: dayOf(j.application_deadline),
       }));
     },
   },
@@ -393,6 +402,7 @@ export const PROVIDERS = {
         locationRestrictions?: string[];
         description?: string;
         pubDate?: number;
+        expiryDate?: number;
       };
       const searches = ["seniority=Entry-level", "employment_type=Intern", "seniority=Mid-level&q=software+developer"];
       const found = new Map<string, RawJob>();
@@ -428,6 +438,7 @@ export const PROVIDERS = {
             : undefined,
           entryLevel: j.seniority?.includes("Entry-level"),
           postedAt: iso((j.pubDate ?? 0) * 1000),
+          deadline: dayOf((j.expiryDate ?? 0) * 1000),
         };
         // A mid-level job counts only when its text states a low requirement.
         if (job.entryLevel || job.commitment === "Intern" || extract(job)?.minYears != null) found.set(j.guid, job);
@@ -452,6 +463,7 @@ export const PROVIDERS = {
           jobLevel?: string;
           jobDescription?: string;
           pubDate?: string;
+          expiryDate?: string;
         }[];
       }>(`https://jobicy.com/api/v2/remote-jobs?count=50&geo=${encodeURIComponent(region)}`);
       return listOf(data.jobs).map((j) => ({
@@ -464,6 +476,7 @@ export const PROVIDERS = {
         commitment: j.jobType?.join(", "),
         workMode: "Remote",
         postedAt: iso(j.pubDate),
+        deadline: dayOf(j.expiryDate),
       }));
     },
   },

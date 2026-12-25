@@ -25,6 +25,7 @@ npm run dev
 | Storing and closing jobs | `src/collect/collect.ts` |
 | Reading facts from a posting | `src/lib/extract.ts`, `src/lib/skills.ts` |
 | Eligibility and match score | `src/lib/match.ts` |
+| Closeness to your resume | `src/lib/closeness.ts`, `model/` |
 | Resume tailoring | `src/lib/tailor.ts` |
 | Phone alerts | `src/lib/alerts.ts`, `public/sw.js` |
 | Calendar dates | `src/lib/agenda.ts` |
@@ -36,7 +37,8 @@ Rules it follows:
 - A job closes after two full responses in a row without it. A failed fetch never closes a job.
 - A post older than a year counts as closed, because some boards never take old ones down.
 - Zoho Recruit and Keka have no documented public job API. The app reads the job data in their public career pages, which their robots.txt files allow. If a page changes, that board shows as failed and its jobs stay listed.
-- Salary, batch, CGPA and deadline show only when the posting states them.
+- Salary, batch, CGPA and last date show only when the source states them. Himalayas and Jobicy end every listing about 30 or 60 days after posting, so their dates read "Listing ends", never "Applications close".
+- A small model inside the app compares your resume with each job. Neither is sent to an AI service. It gives up to 15 of the 100 match points and never changes eligibility.
 - "Not eligible" needs a stated rule that you do not meet. Anything unclear is marked for you to check.
 - Tailoring only reorders your resume. It cannot add a claim.
 - It never submits an application.

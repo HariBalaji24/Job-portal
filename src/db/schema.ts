@@ -74,6 +74,8 @@ export const jobs = pgTable(
     topCollegesOnly: boolean("top_colleges_only").notNull().default(false),
     salary: text("salary"),
     deadline: date("deadline", { mode: "string" }),
+    /** How close the posting is to your resume, from 0 to 1. See closeness.ts. */
+    closeness: real("closeness"),
 
     postedAt: at("posted_at"),
     firstSeenAt: at("first_seen_at").notNull().defaultNow(),

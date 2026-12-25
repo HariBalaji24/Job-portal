@@ -11,6 +11,7 @@ import { getDb } from "@/db";
 import { applications, devices, events, jobs, profile, sources, statusHistory } from "@/db/schema";
 import { addDevice, sendToAll } from "@/lib/alerts";
 import { addByHand, BY_HAND, HAND_FIELDS, jobsFromCsv, problemWith, type HandJob } from "@/lib/by-hand";
+import { rateOpenJobs } from "@/lib/closeness";
 import { ALL_CITIES } from "@/lib/extract";
 import { today } from "@/lib/format";
 import { COOKIE, createToken, isPassword, SESSION_DAYS } from "@/lib/session";
@@ -194,7 +195,10 @@ export async function saveProfile(_state: string | null, form: FormData): Promis
     alertScore: number("alertScore", 0, 100) ?? 70,
     resume: str(form, "resume").slice(0, 50_000),
   };
-  await getDb().insert(profile).values({ id: 1, data }).onConflictDoUpdate({ target: profile.id, set: { data } });
+  const db = getDb();
+  const [old] = await db.select().from(profile);
+  await db.insert(profile).values({ id: 1, data }).onConflictDoUpdate({ target: profile.id, set: { data } });
+  if (old?.data.resume !== data.resume) await rateOpenJobs(db);
   refresh();
   return "Saved. Every job has been scored again.";
 }

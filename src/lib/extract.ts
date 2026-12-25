@@ -257,6 +257,6 @@ export function readFacts(raw: RawJob): Facts {
     noBacklogs: /\bno (?:active |standing |current |pending )*(?:backlogs?|arrears?)\b/i.test(raw.description),
     topCollegesOnly: TOP_COLLEGES.test(raw.description),
     salary: salaryOf(raw),
-    deadline: deadlineOf(raw.description, raw.postedAt),
+    deadline: deadlineOf(raw.description, raw.postedAt) ?? raw.deadline ?? null,
   };
 }

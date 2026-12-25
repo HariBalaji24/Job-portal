@@ -72,7 +72,7 @@ export async function getSources() {
     db
       .select({
         ...getTableColumns(sources),
-// Reposts count once, as in the job list. The names are written out, because
+        // Reposts count once, as in the job list. The names are written out, because
         // Drizzle shortens them here and "id" would mean the job's own.
         open: sql<number>`(select count(distinct (lower(jobs.title), jobs.cities))::int from jobs where jobs.source_id = sources.id and jobs.expired_at is null)`,
       })

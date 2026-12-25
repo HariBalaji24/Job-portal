@@ -1,6 +1,7 @@
 import { and, eq, gte, isNull, lt, notInArray, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { fetchRuns, jobs, sources } from "../db/schema.ts";
+import { rater } from "../lib/closeness.ts";
 import { extract } from "../lib/extract.ts";
 import type { RawJob } from "../lib/types.ts";
 import { COMPANIES } from "./companies.ts";
@@ -32,25 +33,28 @@ const fetchSource: Fetcher = async (source) => {
 const REFRESHED = [
   "title", "companyName", "url", "location", "description", "roles", "employment", "workMode", "cities",
   "graduateProgram", "minYears", "maxYears", "skills", "preferredSkills", "gradYears", "branches",
-  "openToRelatedBranches", "minCgpa", "noBacklogs", "topCollegesOnly", "salary", "deadline", "postedAt",
+  "openToRelatedBranches", "minCgpa", "noBacklogs", "topCollegesOnly", "salary", "deadline", "closeness",
+  "postedAt",
 ] as const;
 
 async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
   const rows = new Map<string, typeof jobs.$inferInsert>();
+  const rate = await rater(db);
   for (const raw of raws) {
     const facts = extract(raw);
     if (!facts || !/^https?:\/\//.test(raw.url)) continue;
     if (raw.postedAt && Date.now() - Date.parse(raw.postedAt) > MAX_AGE) continue;
+    // Postgres text cannot hold NUL characters.
+    const text = { title: raw.title.trim(), description: raw.description.replaceAll("\0", "").slice(0, MAX_DESCRIPTION) };
     rows.set(raw.externalId, {
       ...facts,
+      ...text,
+      closeness: rate(text),
       sourceId: source.id,
       externalId: raw.externalId,
-      title: raw.title.trim(),
       companyName: raw.company,
       url: raw.url,
       location: raw.location,
-      // Postgres text cannot hold NUL characters.
-      description: raw.description.replaceAll("\0", "").slice(0, MAX_DESCRIPTION),
       postedAt: raw.postedAt ? new Date(raw.postedAt) : null,
     });
   }

@@ -55,7 +55,9 @@ export const trackedJobs = (db: Db) =>
       url: jobs.url,
       deadline: jobs.deadline,
       expiredAt: jobs.expiredAt,
+      provider: sources.provider,
     })
     .from(applications)
-    .innerJoin(jobs, eq(jobs.id, applications.jobId));
+    .innerJoin(jobs, eq(jobs.id, applications.jobId))
+    .innerJoin(sources, eq(sources.id, jobs.sourceId));
 export type ApplicationItem = Awaited<ReturnType<typeof trackedJobs>>[number];

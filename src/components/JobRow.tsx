@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { creditFor } from "@/collect/providers";
+import { closesLabel } from "@/lib/agenda";
+import { closing, postedTime } from "@/lib/filters";
 import { ago, experienceLabel, inDays, placeLabel } from "@/lib/format";
 import type { JobItem } from "@/lib/open-jobs";
-import { postedTime } from "@/lib/filters";
 import { TrackButton } from "./TrackButton";
 
 const VERDICT = { Eligible: "text-good", Unknown: "text-mute", "Not eligible": "text-bad" };
@@ -39,7 +40,11 @@ export function JobRow({ job }: { job: JobItem }) {
                 From {creditFor(job.provider)}
               </a>
             )}
-            {job.deadline && <span className="font-medium text-ink">Closes {inDays(job.deadline)}</span>}
+            {job.deadline && (
+              <span className={closing(job) === "soon" ? "font-medium text-ink" : undefined}>
+                {closesLabel(job.provider)} {inDays(job.deadline)}
+              </span>
+            )}
           </p>
           {total > 0 && (
             <p className="mt-1 text-mute">

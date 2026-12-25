@@ -100,6 +100,22 @@ async function withPages<T>(pages: Record<string, string>, task: () => Promise<T
   }
 }
 
+test("reads the last day from Greenhouse and Jobicy, by the date in India", async () => {
+  const pages = {
+    "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true": JSON.stringify({
+      jobs: [
+        { id: 1, title: "Developer", absolute_url: "https://a.in/1", application_deadline: "2027-01-05T15:45:00-05:00" },
+        { id: 2, title: "Tester", absolute_url: "https://a.in/2", application_deadline: null },
+      ],
+    }),
+    "https://jobicy.com/api/v2/remote-jobs?count=50&geo=india": JSON.stringify({
+      jobs: [{ id: 3, url: "https://a.in/3", jobTitle: "Developer", companyName: "Acme", expiryDate: "2027-01-19T10:00:00+00:00" }],
+    }),
+  };
+  const jobs = await withPages(pages, async () => [...(await PROVIDERS.greenhouse.fetch("acme", "Acme")), ...(await PROVIDERS.jobicy.fetch("india"))]);
+  assert.deepEqual(jobs.map((j) => j.deadline), ["2027-01-06", null, "2027-01-19"]);
+});
+
 test("reads Keka jobs with their experience field", async () => {
   const place = { name: "Chennai", countryName: "India" };
   const pages = {

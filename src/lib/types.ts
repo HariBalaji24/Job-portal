@@ -35,6 +35,8 @@ export type RawJob = {
   salary?: string;
   /** True when the source itself labels the job entry level. */
   entryLevel?: boolean;
+  /** The last day, YYYY-MM-DD, when the source has a field for it. */
+  deadline?: string | null;
   postedAt: string | null;
 };
 

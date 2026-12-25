@@ -3,7 +3,7 @@ import type { Facts, Profile } from "./types.ts";
 export type Verdict = "Eligible" | "Not eligible" | "Unknown";
 export type Check = { label: string; asks: string; have: string; verdict: Verdict };
 
-export type MatchJob = Facts & { postedAt: Date | null; firstSeenAt: Date };
+export type MatchJob = Facts & { postedAt: Date | null; firstSeenAt: Date; closeness: number | null };
 
 /** Checks only what the posting states. Skills never make a job "Not eligible". */
 export function eligibility(job: Facts, me: Profile): { verdict: Verdict; checks: Check[] } {
@@ -70,7 +70,7 @@ export function eligibility(job: Facts, me: Profile): { verdict: Verdict; checks
   return { verdict, checks };
 }
 
-export const WEIGHTS = { skills: 35, experience: 20, role: 15, location: 10, education: 10, freshness: 10 };
+export const WEIGHTS = { skills: 20, resume: 15, experience: 20, role: 15, location: 10, education: 10, freshness: 10 };
 
 export type Match = {
   score: number;
@@ -102,6 +102,9 @@ export function match(job: MatchJob, me: Profile, now = new Date()): Match {
   // Half marks where the posting gives nothing to compare. The extra half in
   // one keeps "1 of 1 skills" below "8 of 8", since it says far less.
   const skills = (have.length + 0.5) / (job.skills.length + 1);
+  // Real postings run from about 0.45 for network support to 0.75 for the
+  // closest jobs, so that range is spread over the points.
+  const resume = job.closeness === null ? 0.5 : Math.min(1, Math.max(0, (job.closeness - 0.45) / 0.3));
   const experience =
     job.minYears === null ? 0.5 : job.minYears <= me.years ? 1 : Math.max(0, 1 - (job.minYears - me.years) / 3);
   const role = !me.roles.length ? 0.5 : job.roles.some((r) => me.roles.includes(r)) ? 1 : 0;
@@ -120,6 +123,7 @@ export function match(job: MatchJob, me: Profile, now = new Date()): Match {
 
   const parts = [
     { label: "Skills", points: skills * WEIGHTS.skills, of: WEIGHTS.skills },
+    { label: "Like your resume", points: resume * WEIGHTS.resume, of: WEIGHTS.resume },
     { label: "Experience", points: experience * WEIGHTS.experience, of: WEIGHTS.experience },
     { label: "Role", points: role * WEIGHTS.role, of: WEIGHTS.role },
     { label: "Location", points: location * WEIGHTS.location, of: WEIGHTS.location },

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AddJob } from "@/components/AddJob";
 import { TrackerTabs } from "@/components/TrackerTabs";
+import { closesLabel } from "@/lib/agenda";
 import { inDays, shortDate } from "@/lib/format";
 import { getApplications } from "@/lib/queries";
 import { STATUSES } from "@/lib/types";
@@ -52,7 +53,7 @@ export default async function Applications() {
                             {a.nextStep || "Next step"} {inDays(a.nextStepOn)}
                           </p>
                         )}
-                        {a.status === "Saved" && a.deadline && <p className="font-medium text-ink">Closes {inDays(a.deadline)}</p>}
+                        {a.status === "Saved" && a.deadline && <p className="font-medium text-ink">{closesLabel(a.provider)} {inDays(a.deadline)}</p>}
                         {a.appliedOn && <p>Applied {shortDate(a.appliedOn)}</p>}
                         {a.resume && (
                           <Link href={`/jobs/${a.jobId}/resume`} className="link">

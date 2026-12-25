@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { creditFor } from "@/collect/providers";
 import { TrackForm } from "@/components/TrackForm";
+import { closesLabel } from "@/lib/agenda";
 import { BY_HAND } from "@/lib/by-hand";
 import { ago, experienceLabel, inDays, placeLabel, shortDate } from "@/lib/format";
 import { eligibility, match } from "@/lib/match";
@@ -46,7 +47,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         {job.salary && <span className="text-ink">{job.salary}</span>}
         {job.postedAt && <span>Posted {ago(job.postedAt)}</span>}
         <span>{byHand ? `Added by you ${ago(job.firstSeenAt)}` : `Last seen open ${ago(job.lastVerifiedAt)}`}</span>
-        {job.deadline && <span className="font-medium text-ink">Closes {inDays(job.deadline)}, {shortDate(job.deadline)}</span>}
+        {job.deadline && <span className="font-medium text-ink">{closesLabel(job.provider)} {inDays(job.deadline)}, {shortDate(job.deadline)}</span>}
       </p>
       {job.expiredAt && (
         <p className="mt-4 rounded-md bg-mango px-4 py-3 font-medium text-[#16204a]">
