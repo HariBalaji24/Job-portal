@@ -38,12 +38,13 @@ There is no lock across all addresses on purpose: it would let a stranger keep y
 
 - A failed read never closes a job. A job closes after it is missing from two full answers at least 5 hours after it was last seen.
 - If a board suddenly sends nothing, or under half of its usual list, missing jobs stay open for 2 more days and Sources says so.
-- Two collections at once cannot read the same board twice, and a job cannot be stored twice.
+- Two collections at once cannot read the same board twice, and a job cannot be stored twice. Checked live: two runs 3 seconds apart shared the 235 boards, 0 failed, while 40 page loads all worked.
+- Supabase's pooler stops answering when two queries share one connection. That stalled overlapping collections and could hang a busy page. `src/db/index.ts` now gives each query its own connection and a limit of 30 seconds. Keep both settings.
 - If the database goes away, each board fails alone and the next run catches up. A second run follows after 20 minutes when more than 10 boards have no success in the last hour.
 
 ## Tests
 
-- `npm test`: 53 tests, in memory, no network.
+- `npm test`: 54 tests, in memory, no network.
 - Browser suites run from outside the repository: Chromium in full on a local copy and on the live site, Firefox 162 and WebKitGTK 2.52 with one shorter flow on the live site.
 - Phone checks are simulated: screen sizes, touch, offline, blocked alerts. Not checked on a real phone: installing the app, receiving an alert, the download folder, and Safari on an iPhone.
 
