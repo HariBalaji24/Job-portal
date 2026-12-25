@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lt, max, or, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
 import { applications, fetchRuns, jobs, sources } from "../db/schema.ts";
 import { rater } from "../lib/closeness.ts";
@@ -32,20 +32,21 @@ const fetchSource: Fetcher = async (source) => {
 /** Columns an existing row takes from the new posting. */
 const REFRESHED = [
   "title", "companyName", "url", "location", "description", "roles", "employment", "workMode", "cities",
-  "graduateProgram", "minYears", "maxYears", "skills", "preferredSkills", "gradYears", "branches",
-  "openToRelatedBranches", "minCgpa", "noBacklogs", "topCollegesOnly", "salary", "deadline", "closeness",
+  "graduateProgram", "minYears", "maxYears", "preferredYears", "openToFreshers", "entryLabel", "level", "skills", "preferredSkills", "gradYears", "branches",
+  "openToRelatedBranches", "branchesOnly", "minCgpa", "noBacklogs", "topCollegesOnly", "higherDegree", "onlyIn", "joinsNow", "evidence", "salary", "deadline", "closeness",
   "postedAt",
 ] as const;
 
 async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
   const rows = new Map<string, typeof jobs.$inferInsert>();
   const rate = await rater(db);
-  for (const raw of raws) {
+  for (const { description, ...rest } of raws) {
+    // Postgres cannot hold NUL characters.
+    const raw = { ...rest, description: description.replaceAll("\0", "").slice(0, MAX_DESCRIPTION) };
     const facts = extract(raw);
     if (!facts || !/^https?:\/\//.test(raw.url)) continue;
     if (raw.postedAt && Date.now() - Date.parse(raw.postedAt) > MAX_AGE) continue;
-    // Postgres text cannot hold NUL characters.
-    const text = { title: raw.title.trim(), description: raw.description.replaceAll("\0", "").slice(0, MAX_DESCRIPTION) };
+    const text = { title: raw.title.trim(), description: raw.description };
     rows.set(raw.externalId, {
       ...facts,
       ...text,
@@ -100,7 +101,8 @@ async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
       // Closed after two full responses in a row without it.
       const gone = before.filter((j) => !listed.has(j.externalId)).map((j) => j.id);
       await tx.update(jobs).set({ missedRuns: sql`${jobs.missedRuns} + 1` }).where(inArray(jobs.id, gone));
-      closed = gte(jobs.missedRuns, 2);
+      // The time limit covers two checks that run minutes apart.
+      closed = and(gte(jobs.missedRuns, 2), lt(jobs.lastVerifiedAt, sql`now() - interval '5 hours'`));
     } else {
       closed = lt(jobs.lastVerifiedAt, sql`now() - make_interval(days => ${keepFor}::int)`);
     }
@@ -113,31 +115,64 @@ async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
   });
 }
 
+/** Days a job stays after a board sent far fewer openings than usual. */
+const KEEP_AFTER_SHORT_ANSWER = 2;
+
+/** A board that suddenly sends nothing, or less than half, is more often broken than empty. */
+async function looksCutShort(db: Db, source: Source, received: number) {
+  const [{ usual }] = await db
+    .select({ usual: max(fetchRuns.received) })
+    .from(fetchRuns)
+    .where(and(eq(fetchRuns.sourceId, source.id), eq(fetchRuns.ok, true), gt(fetchRuns.startedAt, sql`now() - make_interval(days => ${KEEP_AFTER_SHORT_ANSWER}::int)`)));
+  return usual !== null && (received === 0 ? usual > 0 : usual >= 10 && received < usual / 2);
+}
+
+const emptyResult = (source: Source): RunResult => ({
+  source: source.company, ok: false, received: 0, kept: 0, added: 0, expired: 0, error: null,
+});
+
 export async function collectSource(db: Db, source: Source, fetcher: Fetcher = fetchSource): Promise<RunResult> {
   const started = Date.now();
-  const result: RunResult = {
-    source: source.company, ok: false, received: 0, kept: 0, added: 0, expired: 0, error: null,
-  };
+  const result = emptyResult(source);
   try {
     const { jobs: raws, keepDays } = await fetcher(source);
     result.received = raws.length;
-    Object.assign(result, await store(db, source, raws, keepDays), { ok: true });
+    const short = keepDays === undefined && (await looksCutShort(db, source, raws.length));
+    Object.assign(result, await store(db, source, raws, short ? KEEP_AFTER_SHORT_ANSWER : keepDays), { ok: true });
+    if (short) result.error = `Far fewer openings than usual came back, so missing jobs stay open for ${KEEP_AFTER_SHORT_ANSWER} days.`;
   } catch (e) {
     result.error = (e instanceof Error ? e.message : String(e)).slice(0, 300);
   }
-  // Drizzle ignores the extra "source" name.
-  await db.insert(fetchRuns).values({ ...result, sourceId: source.id, startedAt: new Date(started), ms: Date.now() - started });
-  await db
-    .update(sources)
-    .set(
-      result.ok
-        ? { lastSuccessAt: new Date(), lastError: null, failures: 0 }
-        : { lastError: result.error, failures: sql`${sources.failures} + 1` },
-    )
-    .where(eq(sources.id, source.id));
+  try {
+    // Drizzle ignores the extra "source" name.
+    await db.insert(fetchRuns).values({ ...result, sourceId: source.id, startedAt: new Date(started), ms: Date.now() - started });
+    await db
+      .update(sources)
+      .set(
+        result.ok
+          ? { lastSuccessAt: new Date(), lastError: null, failures: 0 }
+          : { lastError: result.error, failures: sql`${sources.failures} + 1` },
+      )
+      .where(eq(sources.id, source.id));
+  } catch (e) {
+    // The database went away. The other boards still get their turn.
+    result.ok = false;
+    result.error ??= (e instanceof Error ? e.message : String(e)).slice(0, 300);
+  }
   return result;
 }
 
+/** A board that another collection started this recently is left alone. */
+const CLAIM_MINUTES = 5;
+
+/** True for one caller at a time, so two collections never read the same board twice. */
+async function claim(db: Db, source: Source) {
+  const free = or(isNull(sources.lastStartedAt), lt(sources.lastStartedAt, sql`now() - make_interval(mins => ${CLAIM_MINUTES}::int)`));
+  const mine = await db.update(sources).set({ lastStartedAt: sql`now()` }).where(and(eq(sources.id, source.id), free)).returning({ id: sources.id });
+  return mine.length > 0;
+}
+
+/** Reads every board that is on. Boards that were just read are skipped, so the list can be shorter. */
 export async function collectAll(db: Db, onResult?: (r: RunResult) => void): Promise<RunResult[]> {
   // Adds companies that are new in the code. Ones you paused stay paused.
   await db
@@ -149,7 +184,11 @@ export async function collectAll(db: Db, onResult?: (r: RunResult) => void): Pro
   await Promise.all(
     Array.from({ length: 5 }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
-        const result = await collectSource(db, next);
+        const result = await claim(db, next).then(
+          (mine) => (mine ? collectSource(db, next) : null),
+          (e) => ({ ...emptyResult(next), error: String(e).slice(0, 300) }),
+        );
+        if (!result) continue;
         results.push(result);
         onResult?.(result);
       }

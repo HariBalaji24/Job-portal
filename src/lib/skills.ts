@@ -76,3 +76,9 @@ const SKILLS: [string, RegExp][] = [
 export const ALL_SKILLS = SKILLS.map(([name]) => name);
 
 export const skillsIn = (text: string) => SKILLS.filter(([, re]) => re.test(text)).map(([name]) => name);
+
+/** Where a text first names a skill, or null. */
+export function skillAt(text: string, skill: string) {
+  const m = SKILLS.find(([name]) => name === skill)?.[1].exec(text);
+  return m ? { index: m.index, length: m[0].length } : null;
+}

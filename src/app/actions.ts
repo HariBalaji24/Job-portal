@@ -1,20 +1,21 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { collectAll, collectSource } from "@/collect/collect";
 import { COMPANY_TYPES } from "@/collect/companies";
 import { boardFromUrl } from "@/collect/providers";
 import { getDb } from "@/db";
-import { applications, devices, events, jobs, profile, sources, statusHistory } from "@/db/schema";
+import { applications, devices, events, jobs, profile, sessions, sources, statusHistory } from "@/db/schema";
 import { addDevice, sendToAll } from "@/lib/alerts";
 import { addByHand, BY_HAND, HAND_FIELDS, jobsFromCsv, problemWith, type HandJob } from "@/lib/by-hand";
 import { rateOpenJobs } from "@/lib/closeness";
 import { ALL_CITIES } from "@/lib/extract";
 import { today } from "@/lib/format";
-import { COOKIE, createToken, isPassword, SESSION_DAYS } from "@/lib/session";
+import { deviceName, signIn, WINDOW_MINUTES } from "@/lib/login";
+import { COOKIE, SESSION_DAYS, sessionId } from "@/lib/session";
 import { ALL_SKILLS } from "@/lib/skills";
 import { ROLES, STATUSES, type Profile, type Status } from "@/lib/types";
 import { requireUser } from "@/lib/user";
@@ -23,21 +24,43 @@ const refresh = () => revalidatePath("/", "layout");
 const str = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 
+const COOKIE_RULES = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" } as const;
+
 export async function login(_state: string | null, form: FormData): Promise<string | null> {
-  if (!isPassword(String(form.get("password") ?? ""))) return "That password is not right. Check it and try again.";
-  (await cookies()).set(COOKIE, createToken(), {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_DAYS * 86400,
+  const from = await headers();
+  // Vercel sets both headers itself, so a visitor cannot choose them.
+  const address = from.get("x-real-ip") ?? from.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  // Nobody gets in while the tries cannot be counted.
+  const result = await signIn(getDb(), String(form.get("password") ?? ""), address, deviceName(from.get("user-agent") ?? "")).catch((e) => {
+    console.error(e);
+    return null;
   });
+  if (!result) return "The database cannot be reached right now. Try again in a few minutes.";
+  if ("waitMinutes" in result || ("triesLeft" in result && result.triesLeft === 0)) {
+    const minutes = "waitMinutes" in result ? result.waitMinutes : WINDOW_MINUTES;
+    return `Too many wrong passwords. Wait ${minutes} ${minutes === 1 ? "minute" : "minutes"}, then try again.`;
+  }
+  if ("triesLeft" in result) {
+    return `That password is not right. ${result.triesLeft} ${result.triesLeft === 1 ? "try" : "tries"} left.`;
+  }
+  (await cookies()).set(COOKIE, result.token, { ...COOKIE_RULES, maxAge: SESSION_DAYS * 86400 });
   redirect("/");
 }
 
+/** Ends the session in the database too, so a copied cookie stops working. */
 export async function logout() {
-  (await cookies()).delete(COOKIE);
+  const jar = await cookies();
+  const id = sessionId(jar.get(COOKIE)?.value);
+  if (id) await getDb().delete(sessions).where(eq(sessions.id, id));
+  // A "__Host-" cookie can only be removed with the same rules it was set with.
+  jar.set(COOKIE, "", { ...COOKIE_RULES, maxAge: 0 });
   redirect("/login");
+}
+
+export async function signOutOthers() {
+  const id = await requireUser();
+  await getDb().delete(sessions).where(ne(sessions.id, id));
+  refresh();
 }
 
 /** Starts tracking a job, or moves it to another status. */
@@ -236,6 +259,7 @@ export async function refreshSources(): Promise<string> {
   await requireUser();
   const results = await collectAll(getDb());
   refresh();
+  if (results.length === 0) return "Every board was checked in the last few minutes.";
   const sum = (key: "added" | "expired") => results.reduce((n, r) => n + r[key], 0);
   const failed = results.filter((r) => !r.ok).length;
   return `Checked ${results.length} boards. ${sum("added")} new, ${sum("expired")} closed, ${failed} could not be read.`;

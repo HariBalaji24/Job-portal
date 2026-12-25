@@ -40,6 +40,18 @@ export type RawJob = {
   postedAt: string | null;
 };
 
+/** What the description calls the person it wants. */
+export type Level = "Senior" | "Experienced" | "Some experience" | "Junior";
+
+/** The sentences in the description that prove each fact. */
+export type Evidence = Partial<
+  Record<
+    | "years" | "preferredYears" | "freshers" | "level" | "gradYears" | "branches"
+    | "cgpa" | "country" | "backlogs" | "college" | "degree" | "joining",
+    string
+  >
+>;
+
 /** What the text says. null or an empty list always means "not stated". */
 export type Facts = {
   roles: Role[];
@@ -47,17 +59,33 @@ export type Facts = {
   workMode: WorkMode | null;
   cities: string[];
   graduateProgram: boolean;
+  /** Years the description requires. Never guessed from the title. */
   minYears: number | null;
   maxYears: number | null;
+  /** Years the description would like, but does not require. */
+  preferredYears: number | null;
+  /** The description says freshers, students or people without experience can apply. */
+  openToFreshers: boolean;
+  /** The title or the source calls the job entry level. A hint, not proof. */
+  entryLabel: boolean;
+  level: Level | null;
   skills: string[];
   preferredSkills: string[];
   gradYears: number[];
   branches: string[];
   openToRelatedBranches: boolean;
+  /** The listed branches are the only ones allowed. */
+  branchesOnly: boolean;
   minCgpa: number | null;
   noBacklogs: boolean;
   /** The posting asks for a degree from a top-tier college. */
   topCollegesOnly: boolean;
+  /** The posting asks for a master's degree or a PhD, and no first degree is enough. */
+  higherDegree: boolean;
+  /** The country a remote job is kept for, when that leaves India out. */
+  onlyIn: string | null;
+  joinsNow: boolean;
+  evidence: Evidence;
   salary: string | null;
   deadline: string | null;
 };

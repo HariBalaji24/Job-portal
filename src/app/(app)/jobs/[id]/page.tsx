@@ -10,7 +10,7 @@ import { BY_HAND } from "@/lib/by-hand";
 import { ago, experienceLabel, inDays, placeLabel, shortDate } from "@/lib/format";
 import { eligibility, match } from "@/lib/match";
 import { getHistory, getJob, getProfile } from "@/lib/queries";
-import { needsOwnResume, versionOf } from "@/lib/tailor";
+import { needsOwnResume, skillProof, suitability, versionOf, type SkillProof } from "@/lib/tailor";
 
 const load = cache((id: string) => getJob(Number(id)));
 
@@ -20,19 +20,50 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Pro
 }
 
 const VERDICT_TEXT = {
-  Eligible: "You meet every requirement this posting states",
-  "Not eligible": "You do not meet a stated requirement",
-  Unknown: "Check these before you apply",
+  Eligible: "Eligible. You meet every rule this posting states.",
+  "Not eligible": "Not eligible. You do not meet a rule this posting states.",
+  Unknown: "Unknown. The posting does not settle it, so check before you apply.",
 };
 const CHECK_TEXT = { Eligible: "Meets it", "Not eligible": "Does not meet it", Unknown: "Check" };
 const COLOR = { Eligible: "text-good", "Not eligible": "text-bad", Unknown: "text-ink" };
+const SUITS = {
+  Strong: "Strong. Your resume shows most of the skills it needs.",
+  Fair: "Fair. Your resume shows some of the skills it needs.",
+  Weak: "Weak. Your resume shows few of the skills it needs.",
+  "Cannot tell": "Cannot tell. The posting names too few skills to judge by.",
+};
+
+const Quote = ({ children }: { children: string }) => (
+  <blockquote className="mt-1 max-w-prose border-l-2 border-line pl-3 break-words text-mute">“{children}”</blockquote>
+);
+
+function Skill({ proof: p }: { proof: SkillProof }) {
+  const have = p.mine !== null;
+  return (
+    <li className="py-2">
+      <p>
+        <span className="font-medium">{p.skill}</span>
+        {p.preferred && <span className="text-mute"> (preferred)</span>}{" "}
+        <span className={have ? "text-good" : "text-bad"}>{have ? (p.mine === p.skill ? "You have it" : `You have ${p.mine}`) : "Missing"}</span>
+        {have && (
+          <span className="text-mute">
+            {p.shownIn.length ? `, shown in ${p.shownIn.join(" and ")}` : p.inResume ? ", on your resume but no project shows it" : ", in your profile but not on your resume"}
+          </span>
+        )}
+      </p>
+      {p.asked && <Quote>{p.asked}</Quote>}
+    </li>
+  );
+}
 
 export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const [job, me] = await Promise.all([load((await params).id), getProfile()]);
   if (!job) notFound();
   const byHand = job.provider === BY_HAND;
-  const { verdict, checks } = eligibility(job, me);
+  const { verdict, stretch, checks, unstated } = eligibility(job, me);
   const m = match(job, me);
+  const proofs = skillProof(me.resume, job, me.skills);
+  const suits = suitability(me.resume, job);
   const ownResume = job.application?.resume ? "edit" : needsOwnResume(me.resume, job) ? "new" : null;
   const history = job.application ? await getHistory(job.id) : [];
 
@@ -69,7 +100,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         {ownResume === "edit" ? (
           "You saved a resume for this job, so send that one."
         ) : ownResume ? (
-          "Another of your projects fits this job better, so it is worth its own version."
+          "Another of your projects fits this job better, so its version puts that one first."
         ) : (
           <>
             <SavedResume version={versionOf(me.resume)} />{" "}
@@ -83,6 +114,26 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
       <div className="mt-10 grid items-start gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
         <div className="grid gap-10 xl:order-last">
           <section>
+            <h2 className="heading border-b-2 border-ink pb-2">Can you apply?</h2>
+            <p className={`mt-3 font-medium ${COLOR[verdict]}`}>
+              {stretch ? "A stretch. It asks for a little more experience than you have, and nothing else rules you out." : VERDICT_TEXT[verdict]}
+            </p>
+            <ul className="mt-2 divide-y divide-line">
+              {checks.map((c) => (
+                <li key={c.label} className="py-2">
+                  <p>
+                    <span className="font-medium">{c.label}:</span> {c.asks}. You: {c.have}.{" "}
+                    <span className={`font-medium ${COLOR[c.verdict]}`}>{CHECK_TEXT[c.verdict]}</span>
+                  </p>
+                  {c.quotes.map((quote) => (
+                    <Quote key={quote}>{quote}</Quote>
+                  ))}
+                </li>
+              ))}
+            </ul>
+            {unstated.length > 0 && <p className="mt-2 text-mute">The posting does not name a {unstated.join(" or a ")}.</p>}
+          </section>
+          <section>
             <h2 className="heading border-b-2 border-ink pb-2">Your application</h2>
             <div className="mt-4">
               <TrackForm jobId={job.id} application={job.application} byHand={byHand} />
@@ -92,33 +143,34 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
             )}
           </section>
           <section>
-            <h2 className="heading border-b-2 border-ink pb-2">Eligibility</h2>
-            <p className={`mt-3 font-medium ${COLOR[verdict]}`}>
-              {checks.length ? VERDICT_TEXT[verdict] : "The posting states no experience, batch, branch or CGPA rules"}
+            <h2 className="heading border-b-2 border-ink pb-2">Your skills against it</h2>
+            <p className="mt-3 font-medium">
+              {job.skills.length ? `You have ${m.have.length} of the ${job.skills.length} it asks for` : "The posting names no skills that this app knows"}
             </p>
-            {checks.length > 0 && (
-              <table className="mt-2 w-full text-left">
-                <thead className="text-mute">
-                  <tr>
-                    <th className="py-1 pr-3 font-normal">Rule</th>
-                    <th className="py-1 pr-3 font-normal">Asks for</th>
-                    <th className="py-1 pr-3 font-normal">You</th>
-                    <th className="py-1 font-normal">Result</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {checks.map((c) => (
-                    <tr key={c.label} className="align-top">
-                      <th className="py-2 pr-3 font-medium">{c.label}</th>
-                      <td className="py-2 pr-3">{c.asks}</td>
-                      <td className="py-2 pr-3">{c.have}</td>
-                      <td className={`py-2 font-medium ${COLOR[c.verdict]}`}>{CHECK_TEXT[c.verdict]}</td>
-                    </tr>
+            {m.missing.length > 0 && <p className="mt-1">Missing: {m.missing.join(", ")}</p>}
+            {m.missingPreferred.length > 0 && <p className="mt-1 text-mute">Missing, but only preferred: {m.missingPreferred.join(", ")}</p>}
+            {proofs.length > 0 && (
+              <details className="mt-1">
+                <summary className="min-h-11 cursor-pointer py-2 font-medium">Show the proof for each skill</summary>
+                <ul className="divide-y divide-line">
+                  {proofs.map((p) => (
+                    <Skill key={p.skill} proof={p} />
                   ))}
-                </tbody>
-              </table>
+                </ul>
+              </details>
             )}
           </section>
+          {me.resume.trim() && (
+            <section>
+              <h2 className="heading border-b-2 border-ink pb-2">Your resume for it</h2>
+              <p className="mt-3 font-medium">{SUITS[suits.level]}</p>
+              {suits.asked > 0 && (
+                <p className="mt-1 text-mute">
+                  It names {suits.named} of the {suits.asked} needed {suits.asked === 1 ? "skill" : "skills"}. This says nothing about whether you may apply.
+                </p>
+              )}
+            </section>
+          )}
           <section>
             <h2 className="heading border-b-2 border-ink pb-2">Match score {m.score}</h2>
             <dl className="mt-3 grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-2">
@@ -134,22 +186,12 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
                 </div>
               ))}
             </dl>
-            {[
-              ["You have", m.have],
-              ["Missing", m.missing],
-              ["Missing, but only preferred", m.missingPreferred],
-            ].map(([label, list]) =>
-              list.length ? (
-                <p key={label as string} className="mt-3">
-                  <span className="font-medium">{label}:</span> {(list as string[]).join(", ")}
-                </p>
-              ) : null,
-            )}
+            <p className="mt-3 text-mute">The score only sets the order of your list. The company does not see or use it.</p>
           </section>
         </div>
         <section>
           <h2 className="heading border-b-2 border-ink pb-2">The posting</h2>
-          <p className="mt-4 max-w-prose break-words whitespace-pre-line">{job.description || (byHand ? "You did not paste a description." : "The company gave no description.")}</p>
+          <p className="mt-4 max-w-prose break-words whitespace-pre-line">{job.description || (byHand ? "You did not paste a description." : "The company published no description for this job, only the title. Open its page to learn more.")}</p>
         </section>
       </div>
     </>

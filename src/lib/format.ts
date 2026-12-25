@@ -28,12 +28,22 @@ export function inDays(day: string, from = today()) {
   return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
 }
 
-export function experienceLabel(job: { employment: string; minYears: number | null; maxYears: number | null }) {
+/** "0 to 2 years", "2+ years" or "6 months". */
+export function yearsLabel(min: number, max: number | null) {
+  const count = (n: number) => (n > 0 && n < 1 ? `${Math.round(n * 12)} months` : `${n} ${n === 1 ? "year" : "years"}`);
+  if (max === null) return min === 0 ? "No experience needed" : min < 1 ? count(min) : count(min).replace(" ", "+ ");
+  if (min === 0) return `Up to ${count(max)}`;
+  return min < 1 || max < 1 ? `${count(min)} to ${count(max)}` : `${min} to ${count(max)}`;
+}
+
+export function experienceLabel(job: {
+  employment: string; minYears: number | null; maxYears: number | null; preferredYears: number | null; openToFreshers: boolean;
+}) {
   if (job.employment === "Internship") return "Internship";
-  if (job.minYears === null) return "Experience not stated";
-  if (job.maxYears) return `${job.minYears} to ${job.maxYears} years`;
-  if (job.minYears === 0) return "Entry level";
-  return `${job.minYears}+ ${job.minYears === 1 ? "year" : "years"}`;
+  if (job.minYears !== null) return yearsLabel(job.minYears, job.maxYears);
+  if (job.openToFreshers) return "Open to freshers";
+  if (job.preferredYears) return `${yearsLabel(job.preferredYears, null)} preferred`;
+  return "Experience not stated";
 }
 
 export function placeLabel(job: { cities: string[]; workMode: string | null; location: string }) {

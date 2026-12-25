@@ -1,3 +1,4 @@
+import { experienceIn, preferredSection, requirementsIn } from "./requirements.ts";
 import { skillsIn } from "./skills.ts";
 import type { Employment, Facts, RawJob, Role, WorkMode } from "./types.ts";
 
@@ -14,7 +15,11 @@ const ENTRY =
 
 // Titles that mention technology but are not technical jobs.
 const NOT_TECH =
-  /\b(sales|pre-?sales|account|marketing|recruit\w*|talent|hr|human resources|people|legal|counsel|finance|financial|accountant|accounting|audit\w*|tax|payroll|procurement|product management|product manager|product owner|product analyst|(?<!development )program|project|scrum|customer success|business development|partner\w*|content|copywriter|writer|editor|graphic|designer|teacher|tutor|trainer|instructor|civil|mechanical|electrical|chemical|structural|industrial|process engineer|service engineer|field engineer|facilities|hvac|warehouse|logistics|supply chain|driver|nurse|clinical|medical|operations associate|insights specialist|collections?|underwrit\w*|fraud|benefits? verification|ambassador|educator|coding specialist|medical cod\w+|transcri\w+|annotat\w+|softlines|hardlines|plc|qa\/qc|quality control|slp|loss prevention|mobile lab)\b/i;
+  /\b(sales|pre-?sales|account|marketing|recruit\w*|talent|hr|human resources|people|legal|counsel|finance|financial|accountant|accounting|audit\w*|tax|payroll|procurement|product management|product manager|product owner|product analyst|(?<!development )program|project|scrum|customer success|business development|partner\w*|content|copywriter|writer|editor|graphic|designer|teacher|tutor|trainer|instructor|civil|mechanical|electrical|chemical|structural|industrial|process engineer|service engineer|field engineer|facilities|hvac|warehouse|logistics|supply chain|driver|nurse|clinical|medical|operations associate|insights specialist|collections?|underwrit\w*|fraud|benefits? verification|ambassador|educator|coding specialist|medical cod\w+|transcri\w+|annotat\w+|softlines|hardlines|plc|qa\/qc|quality control|slp|loss prevention|mobile lab|growth (?:consultant|manager|associate)|compliance engineer)\b/i;
+
+// "0 to 2 years in business development" is not a software job, whatever the title says.
+const OTHER_WORK =
+  /\bexperience in (?:[\w-]+ ){0,2}(?:sales|business development|recruit\w*|marketing|accounting|human resources|hvac|construction)\b|\bvoice (?:experience|process)\b/i;
 
 // Call centres and building sites have quality jobs too. A software one says so.
 const QUALITY = /\bquality\b|\bqa\b/i;
@@ -66,18 +71,6 @@ const CITIES: [string, RegExp][] = [
 export const ALL_CITIES = CITIES.map(([name]) => name);
 const WORLDWIDE = /\b(worldwide|anywhere|global|globally|apac|asia)\b/i;
 
-const BRANCHES: [string, RegExp][] = [
-  ["CSE", /\bcomputer (?:science|engineering)\b|\bCSE\b|\bCS\b(?=[,/ ])/],
-  ["IT", /\binformation technology\b|\bIT\b(?=\s*[,/)]| or )/],
-  ["ECE", /\belectronics\b|\bECE\b|\bE&C\b/],
-  ["EEE", /\belectrical (?:engineering|and electronics)\b|\bEEE\b/],
-  ["Mechanical", /\bmechanical engineering\b/i],
-];
-export const BRANCH_NAMES = BRANCHES.map(([name]) => name);
-
-const TOP_COLLEGES =
-  /\bfrom (?:an? |the )?(?:tier[- ]?(?:1|one|i)|premier|top)\b[^.\n]{0,40}\b(?:college|institut|universit)\w*(?![^\n]{0,60}\bprefer)/i;
-
 export function htmlToText(html: string): string {
   const decode = (s: string) =>
     s
@@ -105,79 +98,6 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-const NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-
-/** Years of experience the posting asks for. The strictest statement wins. */
-export function statedYears(text: string): { min: number; max: number | null } | null {
-  const pattern =
-    /\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)(?:\.\d)?\)?\s*(?:\+|plus|or more)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})(?:\.\d)?\s*\+?\s*)?(?:years?|yrs?|yoe)\b(?!\s*(?:old|of age))/gi;
-  let found: { min: number; max: number | null } | null = null;
-  for (const m of text.matchAll(pattern)) {
-    const before = text.slice(Math.max(0, m.index - 50), m.index);
-    const around = before + text.slice(m.index, m.index + m[0].length + 70);
-    // Some postings put a bare "3-7 Years" on its own line.
-    const lineStart = text.lastIndexOf("\n", m.index - 1) + 1;
-    const [line] = text.slice(lineStart).split("\n", 1);
-    const bounded = /\+|plus|or more|\d\D+\d/i.test(m[0]) || /[>≥]\s*$/.test(before);
-    const alone = bounded && !/\w/.test(line.replace(m[0], ""));
-    // "3-7 years in iOS security" never says "experience".
-    const asks =
-      bounded &&
-      (!/\w/.test(text.slice(lineStart, m.index)) ||
-        /[>≥]\s*$|\bqualifications?\W*$/i.test(before) ||
-        /^['’]?\s*(?:in|of|as|\w+ing)\b/i.test(text.slice(m.index + m[0].length)));
-    if (!alone && !asks && !/\bexperie?n\w*|\bexp\b|\byoe\b|hands-on|minimum|at least/i.test(around)) continue;
-    // "A degree or 3 years of work" gives a choice.
-    if (/[a-z,)] or (?:at least |equivalent )?$/i.test(before)) continue;
-    // "Our team has 20 years of experience" describes the company.
-    if (/\b(our|we have|over the (?:last|past)|founded|combined|preferred)\b/i.test(before.slice(-35))) continue;
-    const years = Number(m[1]) || NUMBERS.indexOf(m[1].toLowerCase()) + 1;
-    if (years > 20) continue;
-    // "Up to 3 years" is a ceiling, so a fresher qualifies.
-    const upTo = /\b(?:up ?to|less than|under|max(?:imum)?(?: of)?)\s*$/i.test(before);
-    const min = upTo ? 0 : years;
-    if (!found || min > found.min) found = { min, max: upTo ? years : m[2] ? Number(m[2]) : null };
-  }
-  if (!found && /\b(freshers? (?:can|may|are|welcome|only)|no (?:prior |work )*experience (?:is )?(?:required|needed|necessary))/i.test(text)) {
-    return { min: 0, max: null };
-  }
-  return found;
-}
-
-export function graduationYears(text: string, posted = new Date()): number[] {
-  const years = new Set<number>();
-  // The final year ends in summer, so in December 2026 it means the 2027 batch.
-  if (/\bfinal[- ]years?\b(?!\s*(?:projects?|results?))/i.test(text)) years.add(posted.getFullYear() + (posted.getMonth() >= 5 ? 1 : 0));
-  const cue = /\b(batch(?:es)?|graduat\w*|pass(?:ing|ed)?[- ]?out|class of|pass(?:ing)? year|year of passing)\b/gi;
-  for (const m of text.matchAll(cue)) {
-    const near = text.slice(Math.max(0, m.index - 40), m.index + m[0].length + 50);
-    const range = near.match(/\b(20[23]\d)\s*(?:-|–|to)\s*(20[23]\d)\b/);
-    if (range) for (let y = Number(range[1]); y <= Number(range[2]); y++) years.add(y);
-    for (const y of near.matchAll(/\b20[23]\d\b/g)) years.add(Number(y[0]));
-  }
-  return [...years].sort();
-}
-
-function branchesOf(text: string) {
-  const branches = new Set<string>();
-  let related = false;
-  const degree = /\b(b\.?\s?tech|b\.?e\.?(?=[ ,/(])|bachelor\w*|degree|m\.?tech|branch(?:es)?|stream|20[23]\d batch)\b/gi;
-  for (const m of text.matchAll(degree)) {
-    const near = text.slice(Math.max(0, m.index - 60), m.index + 180);
-    for (const [name, re] of BRANCHES) if (re.test(near)) branches.add(name);
-    if (/\b(?:related|equivalent|similar|relevant|technical|quantitative|any)\s+(?:\w+\s+){0,2}(?:field|discipline|degree|branch|stream|subject|area)|\bany (?:engineering|graduate|branch)|\ball branches/i.test(near)) related = true;
-  }
-  return { branches: [...branches], related };
-}
-
-function cgpaOf(text: string): number | null {
-  const m =
-    text.match(/\bc?gpa\b[^\d\n]{0,30}(\d(?:\.\d{1,2})?)(?!\d|%)/i) ??
-    text.match(/\b(\d\.\d{1,2})\s*(?:\/\s*10\s*)?c?gpa\b/i);
-  const value = m ? Number(m[1]) : null;
-  return value !== null && value >= 5 && value <= 10 ? value : null;
-}
-
 function salaryOf(raw: RawJob): string | null {
   if (raw.salary?.trim()) return raw.salary.trim();
   const m = raw.description.match(
@@ -196,14 +116,6 @@ function deadlineOf(text: string, postedAt: string | null): string | null {
   const iso = /^\d{4}-/.test(m[1]) ? Date.parse(m[1]) : time;
   if (Number.isNaN(iso) || (postedAt && iso < Date.parse(postedAt))) return null;
   return new Date(iso).toISOString().slice(0, 10);
-}
-
-function preferredSection(text: string): string {
-  const m = text.match(
-    /(?:^|\n)[^\n]{0,40}\b(?:nice[- ]to[- ]have|good to have|preferred|bonus|plus points|brownie)\b[^\n]*\n([\s\S]{0,1200})/i,
-  );
-  // Ends at the next blank line that starts a new heading.
-  return m ? m[0].split(/\n\n(?=[^•\n]{3,60}\n)/)[0] : "";
 }
 
 function rolesOf(title: string): Role[] {
@@ -229,10 +141,12 @@ function isJuniorTech(raw: RawJob): boolean {
   const inIndia = citiesOf(raw).length > 0 || /\bindia\b/i.test(raw.location);
   if (!inIndia && !(isRemote(raw) && WORLDWIDE.test(raw.location) && !ELSEWHERE.test(title))) return false;
 
-  // Companies sometimes label a senior job "internship", so the title decides.
-  if (!INTERN.test(title) && SENIOR.test(title.replace(/\bI\s*\/\s*II\b/, "I"))) return false;
-  const years = statedYears(raw.description);
-  return isInternship(raw) || !years || years.min <= MAX_YEARS;
+  // Companies sometimes label a senior job "internship", so the title decides,
+  // unless the description itself says that no experience is fine.
+  const { required, preferred } = experienceIn(raw.description);
+  if (!INTERN.test(title) && SENIOR.test(title.replace(/\bI\s*\/\s*II\b/, "I")) && required?.min !== 0) return false;
+  if (required && OTHER_WORK.test(required.quote)) return false;
+  return isInternship(raw) || (required ?? preferred)?.min === undefined || (required ?? preferred)!.min <= MAX_YEARS;
 }
 
 const citiesOf = (raw: RawJob) => CITIES.filter(([, re]) => re.test(raw.location)).map(([name]) => name);
@@ -248,10 +162,7 @@ export function readFacts(raw: RawJob): Facts {
   const remote = isRemote(raw);
   const internship = isInternship(raw);
   const graduateProgram = GRADUATE.test(title);
-  const years = statedYears(raw.description);
-
-  // An internship or graduate title settles the level when no years are given.
-  const entry = internship || graduateProgram || raw.entryLevel || ENTRY.test(title);
+  const asks = requirementsIn(raw.description, internship, raw.postedAt ? new Date(raw.postedAt) : undefined, title);
   const employment: Employment = internship
     ? "Internship"
     : /\b(contract|contractor|freelance|temporary)\b/i.test(`${title} ${raw.commitment ?? ""}`)
@@ -262,7 +173,6 @@ export function readFacts(raw: RawJob): Facts {
 
   const optional = preferredSection(raw.description);
   const required = skillsIn(`${title}\n${optional ? raw.description.replace(optional, "\n") : raw.description}`);
-  const { branches, related } = branchesOf(raw.description);
 
   return {
     roles,
@@ -270,20 +180,26 @@ export function readFacts(raw: RawJob): Facts {
     workMode,
     cities,
     graduateProgram,
-    minYears: internship ? 0 : (years?.min ?? (entry ? 0 : null)),
-    maxYears: internship ? null : (years?.max ?? null),
+    minYears: asks.required?.min ?? null,
+    maxYears: asks.required?.max ?? null,
+    preferredYears: asks.preferred?.min ?? null,
+    openToFreshers: asks.freshers !== undefined,
+    entryLabel: internship || graduateProgram || raw.entryLevel === true || ENTRY.test(title),
+    level: asks.level?.level ?? null,
     skills: required,
     preferredSkills: skillsIn(optional).filter((s) => !required.includes(s)),
-    gradYears: graduationYears(
-      // A title such as "Freshers 2026/27" names two batches.
-      `${title.replace(/\b(20[23]\d)\/([23]\d)\b/, "$1-20$2").replace(/\bfreshers?\b/i, "$& batch")}\n${raw.description}`,
-      raw.postedAt ? new Date(raw.postedAt) : undefined,
-    ),
-    branches,
-    openToRelatedBranches: related,
-    minCgpa: cgpaOf(raw.description),
-    noBacklogs: /\bno (?:active |standing |current |pending )*(?:backlogs?|arrears?)\b/i.test(raw.description),
-    topCollegesOnly: TOP_COLLEGES.test(raw.description),
+    gradYears: asks.batch.years,
+    branches: asks.branch.branches,
+    openToRelatedBranches: asks.branch.related,
+    branchesOnly: asks.branch.only,
+    minCgpa: asks.cgpa?.value ?? null,
+    noBacklogs: asks.backlogs !== undefined,
+    topCollegesOnly: asks.college !== undefined,
+    higherDegree: asks.degree !== undefined,
+    // A job in an Indian city is open to people in India, whatever the small print says.
+    onlyIn: remote && cities.length === 0 ? (asks.country?.country ?? null) : null,
+    joinsNow: asks.joining !== undefined,
+    evidence: asks.evidence,
     salary: salaryOf(raw),
     deadline: deadlineOf(raw.description, raw.postedAt) ?? raw.deadline ?? null,
   };

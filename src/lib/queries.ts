@@ -1,6 +1,6 @@
 import { desc, eq, getTableColumns, ne, sql } from "drizzle-orm";
 import { getDb } from "../db/index.ts";
-import { applications, devices, events, fetchRuns, jobs, profile, sources, statusHistory } from "../db/schema.ts";
+import { applications, devices, events, fetchRuns, jobs, profile, sessions, sources, statusHistory } from "../db/schema.ts";
 import { alertState } from "./alerts.ts";
 import { BY_HAND } from "./by-hand.ts";
 import { listColumns, openJobs, trackedJobs, type JobItem } from "./open-jobs.ts";
@@ -24,7 +24,7 @@ export async function getJob(id: number) {
   await requireUser();
   if (!Number.isSafeInteger(id) || id < 1 || id > 2 ** 31 - 1) return null;
   const [row] = await getDb()
-    .select({ ...listColumns, description: jobs.description, provider: sources.provider, companyType: sources.companyType, application: applications })
+    .select({ ...listColumns, description: jobs.description, evidence: jobs.evidence, provider: sources.provider, companyType: sources.companyType, application: applications })
     .from(jobs)
     .innerJoin(sources, eq(sources.id, jobs.sourceId))
     .leftJoin(applications, eq(applications.jobId, jobs.id))
@@ -48,6 +48,13 @@ export async function getAlertSetup() {
   const db = getDb();
   const [state, list] = await Promise.all([alertState(db), db.select({ endpoint: devices.endpoint }).from(devices)]);
   return { publicKey: state.publicKey, endpoints: list.map((d) => d.endpoint) };
+}
+
+/** The devices that are signed in, this one first. */
+export async function getSessions() {
+  const current = await requireUser();
+  const list = await getDb().select().from(sessions).orderBy(desc(sessions.createdAt));
+  return list.map((s) => ({ ...s, here: s.id === current })).sort((a, b) => Number(b.here) - Number(a.here));
 }
 
 /** Every status change, for the Stats page. */

@@ -12,29 +12,24 @@ const useSaved = () => useSyncExternalStore(subscribe, () => localStorage.getIte
 /** Says if the PDF on this phone or laptop is still good to send. Each device keeps its own file. */
 export function SavedResume({ version }: { version: string }) {
   const saved = useSaved();
-  if (saved === version) return <span className="font-medium text-good">Send the resume you already saved on this device.</span>;
-  if (saved) return <span>Your resume changed after you saved it on this device. Save it once more, then use that file for every job.</span>;
-  return <span>Your usual resume fits this job. Save it once and use that file for every job.</span>;
+  if (saved === version) return <span className="font-medium text-good">Send the resume you already downloaded on this device.</span>;
+  if (saved) return <span>Your resume changed after you downloaded it on this device. Download it once more, then use that file.</span>;
+  return <span>A version for this job would put your projects in the same order, so your usual resume is the one to send.</span>;
 }
 
 export function SaveResume({ version }: { version: string }) {
   const saved = useSaved();
-  function save() {
+  function remember() {
     localStorage.setItem(KEY, version);
     dispatchEvent(new Event("storage"));
-    window.print();
   }
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <button type="button" onClick={save} className={saved === version ? "btn" : "btn btn-main"}>
-        {saved === version ? "Save it again" : "Save as PDF"}
-      </button>
+      <a href="/resume/pdf" download onClick={remember} className={saved === version ? "btn" : "btn btn-main"}>
+        {saved === version ? "Download it again" : "Download PDF"}
+      </a>
       <p role="status" className={saved === version ? "text-good" : "text-mute"}>
-        {saved === version
-          ? "This device has the latest one. Send that file to every job."
-          : saved
-            ? "Your resume changed after you last saved it here."
-            : "Choose “Save as PDF” in the window that opens."}
+        {saved === version ? "This device has the latest one." : saved ? "Your resume changed after you last downloaded it here." : "Works on a phone too."}
       </p>
     </div>
   );

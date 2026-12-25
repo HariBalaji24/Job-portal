@@ -1,5 +1,6 @@
-import { hasSkill } from "./match.ts";
-import { skillsIn } from "./skills.ts";
+import { answersTo, hasSkill } from "./match.ts";
+import { quoteAt } from "./requirements.ts";
+import { skillAt, skillsIn } from "./skills.ts";
 
 /**
  * Tailors a Markdown resume to one posting by reordering what is already
@@ -80,17 +81,67 @@ export const needsOwnResume = (resume: string, job: { skills: string[]; preferre
 export const versionOf = (resume: string) =>
   [...resume].reduce((hash, char) => (Math.imul(hash, 31) + char.codePointAt(0)!) | 0, 0).toString(36);
 
+type Wanted = { skills: string[]; preferredSkills: string[] };
+
 /** Which of the posting's skills the resume names, and which it leaves out. */
-export function coverage(resume: string, job: { skills: string[]; preferredSkills: string[] }, mySkills: string[]) {
+export function coverage(resume: string, job: Wanted, mySkills: string[]) {
   const wanted = [...job.skills, ...job.preferredSkills];
-  const named = skillsIn(resume);
-  const absent = wanted.filter((s) => !named.includes(s));
+  const inResume = skillsIn(resume);
+  const absent = wanted.filter((s) => !hasSkill(s, inResume));
   return {
-    named: wanted.filter((s) => named.includes(s)),
+    named: wanted.filter((s) => hasSkill(s, inResume)),
     // You have these, so naming them is honest.
     addable: absent.filter((s) => hasSkill(s, mySkills)),
     gaps: absent.filter((s) => !hasSkill(s, mySkills)),
   };
+}
+
+export type SkillProof = {
+  skill: string;
+  preferred: boolean;
+  /** The sentence of the posting that names it. */
+  asked: string | null;
+  /** The skill of yours that answers it. */
+  mine: string | null;
+  /** The projects and jobs on your resume that show it. */
+  shownIn: string[];
+  inResume: boolean;
+};
+
+const namesAny = (text: string, skills: string[]) => skills.some((s) => skillAt(text, s));
+
+/** For each skill in the posting: who asks, and what on your resume shows it. */
+export function skillProof(resume: string, job: Wanted & { title: string; description: string }, mySkills: string[]): SkillProof[] {
+  const inResume = skillsIn(resume);
+  const entries = parse(resume).sections.flatMap((s) => s.entries);
+  const text = `${job.title}\n${job.description}`;
+  return [...job.skills.map((skill) => ({ skill, preferred: false })), ...job.preferredSkills.map((skill) => ({ skill, preferred: true }))].map((s) => {
+    const at = skillAt(text, s.skill);
+    const answers = answersTo(s.skill, [...mySkills, ...inResume]);
+    return {
+      ...s,
+      asked: at && quoteAt(text, at.index, at.length),
+      mine: answers[0] ?? null,
+      shownIn: entries
+        .filter((e) => namesAny([...e.head, ...e.bullets].join("\n"), answers))
+        // "### FitNow: Full-Stack Fitness Platform | dates" becomes "FitNow".
+        .map((e) => e.head[0].replace(/^###\s*/, "").split(/ \| |: /)[0]),
+      inResume: hasSkill(s.skill, inResume),
+    };
+  });
+}
+
+export type Suitability = { level: "Strong" | "Fair" | "Weak" | "Cannot tell"; named: number; asked: number };
+
+/** How much of what the job must have is on your resume. It says nothing about whether you may apply. */
+export function suitability(resume: string, job: { skills: string[] }): Suitability {
+  const inResume = skillsIn(resume);
+  const asked = job.skills.length;
+  const named = job.skills.filter((s) => hasSkill(s, inResume)).length;
+  const share = named / asked;
+  // One or two named skills are too few to judge a resume by.
+  const level = asked < 3 ? "Cannot tell" : share >= 0.6 ? "Strong" : share >= 0.35 ? "Fair" : "Weak";
+  return { level, named, asked };
 }
 
 /** For pasting into Claude, which can rewrite the wording at no extra cost. */

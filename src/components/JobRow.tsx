@@ -6,8 +6,15 @@ import { ago, experienceLabel, inDays, placeLabel } from "@/lib/format";
 import type { JobItem } from "@/lib/open-jobs";
 import { TrackButton } from "./TrackButton";
 
-const VERDICT = { Eligible: "text-good", Unknown: "text-mute", "Not eligible": "text-bad" };
-const VERDICT_LABEL = { Eligible: "Eligible", Unknown: "Check eligibility", "Not eligible": "Not eligible" };
+const COLOR = { Eligible: "text-good", Unknown: "text-mute", "Not eligible": "text-bad" };
+
+/** The verdict and the rule behind it. The years are not repeated, because the row shows them already. */
+function verdictText({ verdict, stretch, reason, minYears }: JobItem) {
+  const name = verdict === "Unknown" ? "Eligibility unknown" : stretch ? "Stretch, a little over your level" : verdict;
+  if (!reason || stretch) return name;
+  if (reason.label !== "Experience") return `${name}. ${reason.label}: ${reason.asks}`;
+  return minYears === null && reason.asks !== "Not stated" ? `${name}. ${reason.asks}` : name;
+}
 
 export function JobRow({ job }: { job: JobItem }) {
   const total = job.have.length + job.missing.length;
@@ -31,7 +38,7 @@ export function JobRow({ job }: { job: JobItem }) {
             <span className={job.employment === "Internship" ? "rounded-sm bg-mango px-1.5 font-medium text-[#16204a]" : "text-ink"}>
               {experienceLabel(job)}
             </span>
-            <span className={`font-medium ${VERDICT[job.verdict]}`}>{VERDICT_LABEL[job.verdict]}</span>
+            <span className={`font-medium ${COLOR[job.verdict]}`}>{verdictText(job)}</span>
             {job.gradYears.length > 0 && <span>{job.gradYears.join(", ")} graduates</span>}
             {job.salary && <span>{job.salary}</span>}
             <span>{ago(new Date(postedTime(job)))}</span>

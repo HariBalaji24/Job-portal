@@ -80,8 +80,18 @@ export function ResumeEditor({ job, base, suggested, saved, mySkills }: Props) {
           >
             {pending ? "Saving" : "Save for this job"}
           </button>
-          <button type="button" onClick={() => window.print()} className="btn">
-            Print or save as PDF
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => start(async () => {
+              // Saved first, so the job keeps exactly what you send.
+              await saveResume(job.id, text);
+              setNote("Saved with this job. The PDF is downloading.");
+              Object.assign(document.createElement("a"), { href: `/jobs/${job.id}/resume/pdf`, download: "" }).click();
+            })}
+            className="btn"
+          >
+            Download PDF
           </button>
           <button type="button" onClick={copyPrompt} className="btn">
             Copy prompt for Claude

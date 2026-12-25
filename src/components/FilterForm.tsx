@@ -44,7 +44,7 @@ export function FilterForm({ filters: f, options }: { filters: Filters; options:
       <details open={more > 0} className="mt-2">
         <summary className="min-h-11 cursor-pointer py-2 font-medium">More filters{more > 0 && ` (${more} on)`}</summary>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Select name="fit" label="Eligibility" value={f.fit} any="Eligible or unclear" options={[["eligible", "Only clearly eligible"], ["all", "Include not eligible"]]} />
+          <Select name="fit" label="Eligibility" value={f.fit} any="All you could try" options={[["eligible", "Eligible, with proof"], ["unknown", "Unknown"], ["all", "Not eligible too"]]} />
           <Select name="years" label="Experience asked" value={f.years} any="Any" options={[["0", "None"], ["1", "Up to 1 year"], ["2", "Up to 2 years"], ["3", "Up to 3 years"]]} />
           <Select name="employment" label="Type" value={f.employment} any="Any" options={options.employment} />
           <Select name="mode" label="Work mode" value={f.mode} any="Any" options={options.modes} />

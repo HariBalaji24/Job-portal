@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import type { Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import type { RawJob } from "../lib/types.ts";
-import { collectSource } from "./collect.ts";
+import { collectAll, collectSource } from "./collect.ts";
+import { COMPANIES } from "./companies.ts";
 import { boardFromUrl, PROVIDERS } from "./providers.ts";
 
 const job = (externalId: string, title = "Software Engineer Intern"): RawJob => ({
@@ -23,11 +24,17 @@ async function setup() {
   const run = (jobs: RawJob[], keepDays?: number) => collectSource(db, source, async () => ({ jobs, keepDays }));
   const open = async () =>
     (await db.select().from(schema.jobs)).filter((j) => !j.expiredAt).map((j) => j.externalId).sort();
-  return { db, source, run, open };
+  /** Makes everything on record this many hours older. */
+  const pass = async (hours: number) => {
+    const by = sql`make_interval(hours => ${hours}::int)`;
+    await db.update(schema.jobs).set({ lastVerifiedAt: sql`${schema.jobs.lastVerifiedAt} - ${by}` });
+    await db.update(schema.fetchRuns).set({ startedAt: sql`${schema.fetchRuns.startedAt} - ${by}` });
+  };
+  return { db, source, run, open, pass };
 }
 
 test("adds, updates and closes jobs", async () => {
-  const { db, run, open } = await setup();
+  const { db, run, open, pass } = await setup();
   const first = await run([job("a"), job("b"), job("c", "Sales Executive")]);
   assert.deepEqual([first.received, first.kept, first.added], [3, 2, 2]);
 
@@ -37,8 +44,12 @@ test("adds, updates and closes jobs", async () => {
   assert.equal(a.title, "Backend Intern");
   assert.deepEqual(a.roles, ["Backend"]);
 
+  await pass(3);
   await run([job("a")]);
   assert.deepEqual(await open(), ["a", "b"], "one miss is not enough");
+  await run([job("a")]);
+  assert.deepEqual(await open(), ["a", "b"], "nor are two within minutes");
+  await pass(3);
   assert.equal((await run([job("a")])).expired, 1);
   assert.deepEqual(await open(), ["a"]);
 
@@ -64,6 +75,50 @@ test("a failed fetch never closes jobs, and misses must be in a row", async () =
   await run([job("a")]);
   await run([]);
   assert.deepEqual(await open(), ["a"]);
+});
+
+test("an answer that is suddenly empty or half as long closes nothing for two days", async () => {
+  for (const short of [[], ["1", "2", "3"]]) {
+    const { run, open, pass } = await setup();
+    const many = Array.from({ length: 12 }, (_, i) => job(String(i + 1)));
+    await run(many);
+    for (let i = 0; i < 4; i++) {
+      await pass(3);
+      const result = await run(short.map((id) => job(id)));
+      assert.deepEqual([result.ok, result.expired], [true, 0]);
+      assert.match(result.error!, /fewer openings than usual/);
+    }
+    assert.equal((await open()).length, 12);
+    // Two days on, the short list is the real one.
+    for (const hours of [30, 12, 3]) {
+      await pass(hours);
+      await run(short.map((id) => job(id)));
+    }
+    assert.deepEqual(await open(), short);
+  }
+});
+
+test("a lost database stops one board's turn, not the app, and closes nothing", async () => {
+  const { db, source, run, open } = await setup();
+  await run([job("a"), job("b")]);
+  const down = new Proxy(db, { get: () => () => { throw new Error("connection refused"); } }) as Db;
+  const result = await collectSource(down, source, async () => ({ jobs: [job("a")] }));
+  assert.deepEqual([result.ok, result.error], [false, "connection refused"]);
+  assert.deepEqual(await open(), ["a", "b"]);
+  assert.equal((await run([job("a"), job("b"), job("c")])).added, 1, "the next run carries on");
+});
+
+test("two collections at the same time read each board once", async () => {
+  const { db } = await setup();
+  // Every board answers "not found", which is quick and must not stop the others.
+  const lists = await withPages({}, () => Promise.all([collectAll(db), collectAll(db)]));
+  const all = lists.flat();
+  assert.equal(all.length, COMPANIES.length + 1);
+  assert.equal(new Set(all.map((r) => r.source)).size, new Set([...COMPANIES.map((c) => c[2]), "Acme"]).size);
+  assert.ok(all.every((r) => !r.ok));
+  assert.equal((await withPages({}, () => collectAll(db))).length, 0, "nor are they read again minutes later");
+  await db.update(schema.sources).set({ lastStartedAt: sql`now() - interval '20 minutes'` });
+  assert.equal((await withPages({}, () => collectAll(db))).length, all.length, "the retry after 20 minutes reads them all");
 });
 
 test("a partial feed closes a job only after it has been gone for long enough", async () => {
@@ -167,4 +222,14 @@ test("a job that is still listed but no longer fits closes at once, unless it is
     await run(senior, keepDays);
     assert.deepEqual(await open(), ["b", "c"]);
   }
+});
+
+test("reads a Lever job whose text comes only as HTML", async () => {
+  const pages = {
+    "https://api.lever.co/v0/postings/acme?mode=json": JSON.stringify([
+      { id: "1", text: "Developer", hostedUrl: "https://a.in/1", createdAt: 1, descriptionPlain: "", description: "<div>Experience: 0-1 years</div>" },
+    ]),
+  };
+  const [only] = await withPages(pages, () => PROVIDERS.lever.fetch("acme", "Acme"));
+  assert.equal(only.description, "Experience: 0-1 years");
 });

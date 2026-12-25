@@ -7,6 +7,8 @@ type Support = "checking" | "yes" | "install" | "no";
 
 const toBytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
+const BLOCKED = "This browser blocks alerts from CareerRadar. Allow notifications for this site in the browser's settings, then try again.";
+
 /** Turns alerts on or off for the browser it runs in. */
 export function AlertSwitch({ publicKey, endpoints }: { publicKey: string; endpoints: string[] }) {
   const [support, setSupport] = useState<Support>("checking");
@@ -25,6 +27,7 @@ export function AlertSwitch({ publicKey, endpoints }: { publicKey: string; endpo
       const worker = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
       setEndpoint((await worker.pushManager.getSubscription())?.endpoint ?? "");
       setSupport("yes");
+      if (Notification.permission === "denied") setNote(BLOCKED);
     })().catch(() => setSupport("no"));
   }, []);
 
@@ -42,7 +45,7 @@ export function AlertSwitch({ publicKey, endpoints }: { publicKey: string; endpo
     } catch {
       setNote(
         Notification.permission === "denied"
-          ? "This browser blocks alerts from CareerRadar. Allow notifications for this site in the browser's settings, then try again."
+          ? BLOCKED
           : "This browser would not turn alerts on. Chrome, Edge, Firefox and Safari can.",
       );
     }

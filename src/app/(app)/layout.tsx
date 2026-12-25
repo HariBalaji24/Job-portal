@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { logout } from "@/app/actions";
 import { NavLinks } from "@/components/NavLinks";
+import { OfflinePage } from "@/components/OfflinePage";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -15,6 +16,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         </form>
       </header>
       <main className="mx-auto w-full max-w-6xl px-4 pt-2 pb-28 lg:px-8 lg:pt-6 lg:pb-16 print:p-0">{children}</main>
+      <OfflinePage />
     </div>
   );
 }

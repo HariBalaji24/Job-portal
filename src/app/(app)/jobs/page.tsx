@@ -3,7 +3,7 @@ import Link from "next/link";
 import { COMPANY_TYPES } from "@/collect/companies";
 import { FilterForm } from "@/components/FilterForm";
 import { JobRow } from "@/components/JobRow";
-import { BRANCH_NAMES } from "@/lib/extract";
+import { BRANCH_NAMES } from "@/lib/requirements";
 import { applyFilters, BATCHES, parseFilters, VIEWS } from "@/lib/filters";
 import { getJobs, getProfile } from "@/lib/queries";
 import { ALL_SKILLS } from "@/lib/skills";

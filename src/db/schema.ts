@@ -1,8 +1,8 @@
 import { sql, type SQL } from "drizzle-orm";
 import {
-  boolean, customType, date, index, integer, jsonb, pgTable, real, serial, text, timestamp, unique,
+  boolean, customType, date, index, integer, jsonb, pgTable, real, serial, text, timestamp, unique, uuid,
 } from "drizzle-orm/pg-core";
-import type { Employment, Profile, Role, Status, WorkMode } from "../lib/types.ts";
+import type { Employment, Evidence, Level, Profile, Role, Status, WorkMode } from "../lib/types.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -21,6 +21,8 @@ export const sources = pgTable(
     company: text("company").notNull(),
     companyType: text("company_type"),
     enabled: boolean("enabled").notNull().default(true),
+    /** Stops two collections that overlap from reading one board twice. */
+    lastStartedAt: at("last_started_at"),
     lastSuccessAt: at("last_success_at"),
     lastError: text("last_error"),
     failures: integer("failures").notNull().default(0),
@@ -62,16 +64,26 @@ export const jobs = pgTable(
     workMode: text("work_mode").$type<WorkMode>(),
     cities: list("cities"),
     graduateProgram: boolean("graduate_program").notNull(),
-    minYears: integer("min_years"),
-    maxYears: integer("max_years"),
+    minYears: real("min_years"),
+    maxYears: real("max_years"),
+    preferredYears: real("preferred_years"),
+    openToFreshers: boolean("open_to_freshers").notNull().default(false),
+    entryLabel: boolean("entry_label").notNull().default(false),
+    level: text("level").$type<Level>(),
     skills: list("skills"),
     preferredSkills: list("preferred_skills"),
     gradYears: integer("grad_years").array().notNull().default(sql`'{}'::integer[]`),
     branches: list("branches"),
     openToRelatedBranches: boolean("open_to_related_branches").notNull(),
+    branchesOnly: boolean("branches_only").notNull().default(false),
     minCgpa: real("min_cgpa"),
     noBacklogs: boolean("no_backlogs").notNull(),
     topCollegesOnly: boolean("top_colleges_only").notNull().default(false),
+    higherDegree: boolean("higher_degree").notNull().default(false),
+    onlyIn: text("only_in"),
+    joinsNow: boolean("joins_now").notNull().default(false),
+    /** The sentences that prove the facts above. */
+    evidence: jsonb("evidence").$type<Evidence>().notNull().default({}),
     salary: text("salary"),
     deadline: date("deadline", { mode: "string" }),
     /** How close the posting is to your resume, from 0 to 1. See closeness.ts. */
@@ -149,3 +161,22 @@ export const profile = pgTable("profile", {
   id: integer("id").primaryKey().default(1),
   data: jsonb("data").$type<Profile>().notNull(),
 }).enableRLS();
+
+/** One row for each device that is signed in. Without its row, a cookie is worth nothing. */
+export const sessions = pgTable("sessions", {
+  id: uuid("id").primaryKey(),
+  device: text("device").notNull(),
+  createdAt: at("created_at").notNull().defaultNow(),
+  expiresAt: at("expires_at").notNull(),
+}).enableRLS();
+
+/** Wrong passwords, by a hash of the address they came from. */
+export const loginAttempts = pgTable(
+  "login_attempts",
+  {
+    id: serial("id").primaryKey(),
+    who: text("who").notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("login_attempts_who_at").on(t.who, t.at)],
+).enableRLS();

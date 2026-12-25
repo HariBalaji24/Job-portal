@@ -1,6 +1,6 @@
 import { creditFor } from "../collect/providers.ts";
 import { BY_HAND } from "./by-hand.ts";
-import { BRANCH_NAMES } from "./extract.ts";
+import { BRANCH_NAMES } from "./requirements.ts";
 import { daysUntil, today } from "./format.ts";
 import type { JobItem } from "./open-jobs.ts";
 import { EMPLOYMENT, ROLES, WORK_MODES } from "./types.ts";
@@ -35,7 +35,7 @@ export type Filters = {
   closing: "" | "soon" | "later" | "unknown";
   source: "" | "companies" | "feeds" | "me";
   posted: string;
-  fit: "" | "eligible" | "all";
+  fit: "" | "eligible" | "unknown" | "all";
   sort: "" | "new" | "resume";
 };
 
@@ -70,7 +70,7 @@ export function parseFilters(params: Params): Filters {
     closing: oneOf("closing", ["soon", "later", "unknown"]),
     source: oneOf("source", ["companies", "feeds", "me"]),
     posted: oneOf("posted", ["1", "3", "7", "30"]),
-    fit: oneOf("fit", ["eligible", "all"]),
+    fit: oneOf("fit", ["eligible", "unknown", "all"]),
     sort: oneOf("sort", ["new", "resume"]),
   };
 }
@@ -84,11 +84,14 @@ export const closing = (job: JobItem) => (!job.deadline ? "unknown" : daysUntil(
 /** Posted today or yesterday, Indian time. */
 export const postedLately = (jobs: JobItem[]) => jobs.filter((j) => daysUntil(today(new Date(postedTime(j)))) >= -1);
 
+/** The posting says freshers fit, or its title does and the text says nothing else. */
+const forFreshers = (j: JobItem) => (j.minYears === null ? (j.openToFreshers || j.entryLabel) && j.verdict !== "Not eligible" : j.minYears === 0);
+
 const inView: Record<View, (job: JobItem, now: number, gradYear: number | null) => boolean> = {
   all: () => true,
-  freshers: (j) => j.minYears === 0,
+  freshers: forFreshers,
   // Many boards never say "on-site", so this is every job in a city that is not remote.
-  onsite: (j) => j.minYears === 0 && j.workMode !== "Remote" && j.cities.length > 0,
+  onsite: (j) => forFreshers(j) && j.workMode !== "Remote" && j.cities.length > 0,
   batch: (j, _now, gradYear) => gradYear !== null && j.gradYears.includes(gradYear),
   internships: (j) => j.employment === "Internship",
   remote: (j) => j.workMode === "Remote",
@@ -118,12 +121,16 @@ export function applyFilters(jobs: JobItem[], f: Filters, gradYear: number | nul
       (!f.posted || now - postedTime(j) < Number(f.posted) * DAY),
   );
   const shown = matching.filter(
-    (j) => f.fit === "all" || (f.fit === "eligible" ? j.verdict === "Eligible" : j.verdict !== "Not eligible"),
+    (j) =>
+      f.fit === "all" ||
+      (f.fit === "eligible" ? j.verdict === "Eligible" : f.fit === "unknown" ? j.verdict === "Unknown" : j.verdict !== "Not eligible" || j.stretch),
   );
+  // Jobs that ask for more than you have come last, whatever they score.
+  const over = (j: JobItem) => Number(j.verdict === "Not eligible");
   shown.sort((a, b) =>
     f.sort === "new"
       ? postedTime(b) - postedTime(a)
-      : (f.sort === "resume" && (b.closeness ?? 0) - (a.closeness ?? 0)) || b.score - a.score || postedTime(b) - postedTime(a),
+      : over(a) - over(b) || (f.sort === "resume" && (b.closeness ?? 0) - (a.closeness ?? 0)) || b.score - a.score || postedTime(b) - postedTime(a),
   );
   return { shown, hidden: matching.length - shown.length };
 }

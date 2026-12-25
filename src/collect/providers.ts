@@ -154,6 +154,7 @@ export const PROVIDERS = {
           workplaceType?: string;
           categories?: { location?: string; allLocations?: string[]; commitment?: string };
           descriptionPlain?: string;
+          description?: string;
           additionalPlain?: string;
           lists?: { text: string; content: string }[];
           salaryRange?: { min?: number; max?: number; currency?: string; interval?: string };
@@ -166,7 +167,8 @@ export const PROVIDERS = {
         url: j.hostedUrl,
         location: (j.categories?.allLocations ?? [j.categories?.location ?? ""]).join("; "),
         description: [
-          j.descriptionPlain,
+          // Some postings come with the plain text empty and the text only as HTML.
+          j.descriptionPlain?.trim() || htmlToText(j.description ?? ""),
           ...(j.lists ?? []).map((l) => `${l.text}\n${htmlToText(l.content)}`),
           j.additionalPlain,
         ]
@@ -442,7 +444,8 @@ export const PROVIDERS = {
           deadline: dayOf((j.expiryDate ?? 0) * 1000),
         };
         // A mid-level job counts only when its text states a low requirement. One that does not fit is passed on, so it closes.
-        if (job.entryLevel || job.commitment === "Intern" || extract(job)?.minYears !== null) found.set(j.guid, job);
+        const facts = extract(job);
+        if (!facts || facts.entryLabel || facts.openToFreshers || facts.minYears !== null) found.set(j.guid, job);
       };
       await Promise.all(searches.map(readSearch));
       return [...found.values()];

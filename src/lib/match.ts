@@ -1,44 +1,77 @@
-import type { Facts, Profile } from "./types.ts";
+import { yearsLabel } from "./format.ts";
+import type { Evidence, Facts, Profile } from "./types.ts";
 
 export type Verdict = "Eligible" | "Not eligible" | "Unknown";
-export type Check = { label: string; asks: string; have: string; verdict: Verdict };
+/** One rule, with the sentences from the posting that state it. No quotes means the posting says nothing. */
+export type Check = { label: string; asks: string; have: string; verdict: Verdict; quotes: string[] };
 
-export type MatchJob = Facts & { postedAt: Date | null; firstSeenAt: Date; closeness: number | null };
+/** Lists leave the quotes out, because they are long. */
+type Asks = Omit<Facts, "evidence"> & { evidence?: Evidence };
+export type MatchJob = Asks & { postedAt: Date | null; firstSeenAt: Date; closeness: number | null };
 
-/** Checks only what the posting states. Skills never make a job "Not eligible". */
-export function eligibility(job: Facts, me: Profile): { verdict: Verdict; checks: Check[] } {
-  const checks: Check[] = [];
+export type Eligibility = {
+  verdict: Verdict;
+  /** Asks for a little more experience than you have, and nothing else rules you out. */
+  stretch: boolean;
+  checks: Check[];
+  /** Rules that many postings have and this one leaves out. */
+  unstated: string[];
+};
 
+function experienceCheck(job: Asks, me: Profile): Omit<Check, "label" | "have" | "quotes"> & { from: (keyof Evidence)[] } {
+  const fresher = me.years < 1;
   if (job.minYears !== null) {
-    const asks =
-      job.minYears === 0 && !job.maxYears
-        ? "No experience needed"
-        : job.maxYears
-          ? `${job.minYears} to ${job.maxYears} years`
-          : `${job.minYears}+ ${job.minYears === 1 ? "year" : "years"}`;
-    checks.push({
-      label: "Experience",
-      asks,
-      have: me.years === 0 ? "Fresher" : `${me.years} ${me.years === 1 ? "year" : "years"}`,
-      verdict: job.minYears <= me.years ? "Eligible" : job.minYears <= me.stretchYears ? "Unknown" : "Not eligible",
-    });
+    const asks = yearsLabel(job.minYears, job.maxYears);
+    if (job.minYears <= me.years) return { asks, verdict: "Eligible", from: ["years"] };
+    if (fresher && job.openToFreshers) return { asks: `${asks}, yet open to freshers`, verdict: "Unknown", from: ["years", "freshers"] };
+    return { asks, verdict: "Not eligible", from: ["years"] };
   }
+  if (fresher && job.openToFreshers) return { asks: job.employment === "Internship" ? "An internship, open without experience" : "Freshers can apply", verdict: "Eligible", from: ["freshers"] };
+  if (fresher && (job.level === "Senior" || job.level === "Experienced")) {
+    const asks = job.level === "Senior" ? "A senior person" : "An experienced person, years not given";
+    // "Junior" in the title against "experienced" in the text: only the company can say.
+    return { asks, verdict: job.entryLabel && job.level === "Experienced" ? "Unknown" : "Not eligible", from: ["level"] };
+  }
+  if (job.preferredYears !== null) {
+    const enough = job.preferredYears <= me.years;
+    return { asks: `${yearsLabel(job.preferredYears, null)} preferred, not required`, verdict: enough ? "Eligible" : "Unknown", from: ["preferredYears"] };
+  }
+  if (job.level === "Some experience") return { asks: "Real experience, years not given", verdict: fresher ? "Unknown" : "Eligible", from: ["level"] };
+  if (job.level === "Junior") return { asks: "A junior person, years not given", verdict: "Unknown", from: ["level"] };
+  return { asks: job.entryLabel ? "Not stated. Only the title or label says junior" : "Not stated", verdict: "Unknown", from: [] };
+}
+
+/** Checks what the description states. A title alone never makes a job "Eligible". */
+export function eligibility(job: Asks, me: Profile): Eligibility {
+  const quotes = (...keys: (keyof Evidence)[]) => [...new Set(keys.flatMap((key) => job.evidence?.[key] ?? []))];
+  const { from, ...experience } = experienceCheck(job, me);
+  const checks: Check[] = [
+    {
+      label: "Experience",
+      ...experience,
+      have: me.years === 0 ? "Fresher" : yearsLabel(me.years, me.years).replace(/ to .*/, ""),
+      quotes: quotes(...from),
+    },
+  ];
+
   if (job.gradYears.length) {
     checks.push({
       label: "Graduation year",
       asks: job.gradYears.join(", "),
       have: me.gradYear ? String(me.gradYear) : "Not set",
       verdict: !me.gradYear ? "Unknown" : job.gradYears.includes(me.gradYear) ? "Eligible" : "Not eligible",
+      quotes: quotes("gradYears"),
     });
   }
   if (job.branches.length) {
     const listed = job.branches.includes(me.branch);
     checks.push({
       label: "Branch",
-      asks: job.branches.join(", ") + (job.openToRelatedBranches ? " or a related field" : ""),
+      asks: job.branches.join(", ") + (job.branchesOnly ? " only" : job.openToRelatedBranches ? " or a related field" : ""),
       have: me.branch || "Not set",
-      // A list without your branch is often not exhaustive, so it is never a hard no.
-      verdict: me.branch && (listed || job.openToRelatedBranches) ? "Eligible" : "Unknown",
+      // A list without your branch is often not exhaustive, so only the word "only" makes it a no.
+      verdict: !me.branch ? "Unknown" : listed || job.openToRelatedBranches ? "Eligible" : job.branchesOnly ? "Not eligible" : "Unknown",
+      quotes: quotes("branches"),
     });
   }
   if (job.minCgpa !== null) {
@@ -47,6 +80,7 @@ export function eligibility(job: Facts, me: Profile): { verdict: Verdict; checks
       asks: `${job.minCgpa} or above`,
       have: me.cgpa === null ? "Not set" : String(me.cgpa),
       verdict: me.cgpa === null ? "Unknown" : me.cgpa >= job.minCgpa ? "Eligible" : "Not eligible",
+      quotes: quotes("cgpa"),
     });
   }
   if (job.noBacklogs) {
@@ -55,22 +89,33 @@ export function eligibility(job: Facts, me: Profile): { verdict: Verdict; checks
       asks: "None",
       have: me.activeBacklogs === null ? "Not set" : String(me.activeBacklogs),
       verdict: me.activeBacklogs === null ? "Unknown" : me.activeBacklogs === 0 ? "Eligible" : "Not eligible",
+      quotes: quotes("backlogs"),
     });
   }
   if (job.topCollegesOnly) {
     // Colleges have no official tiers, so only you can answer this one.
-    checks.push({ label: "College", asks: "A top-tier college", have: "Check yours", verdict: "Unknown" });
+    checks.push({ label: "College", asks: "A top-tier college", have: "Check yours", verdict: "Unknown", quotes: quotes("college") });
+  }
+  if (job.higherDegree) {
+    checks.push({ label: "Degree", asks: "A master's degree or a PhD", have: "A first degree", verdict: "Not eligible", quotes: quotes("degree") });
+  }
+  if (job.onlyIn) {
+    checks.push({ label: "Country", asks: `People in ${job.onlyIn}`, have: "India", verdict: "Not eligible", quotes: quotes("country") });
+  }
+  if (job.joinsNow) {
+    checks.push({ label: "Joining", asks: "Immediately", have: "Check yours", verdict: "Unknown", quotes: quotes("joining") });
   }
 
-  const verdict = checks.some((c) => c.verdict === "Not eligible")
-    ? "Not eligible"
-    : checks.length === 0 || job.minYears === null || checks.some((c) => c.verdict === "Unknown")
-      ? "Unknown"
-      : "Eligible";
-  return { verdict, checks };
+  const failed = checks.filter((c) => c.verdict === "Not eligible");
+  return {
+    verdict: failed.length ? "Not eligible" : checks.some((c) => c.verdict === "Unknown") ? "Unknown" : "Eligible",
+    stretch: failed.length === 1 && failed[0].label === "Experience" && job.minYears !== null && job.minYears <= me.stretchYears,
+    checks,
+    unstated: [...(job.gradYears.length ? [] : ["graduation year"]), ...(job.branches.length || job.openToRelatedBranches ? [] : ["branch"])],
+  };
 }
 
-export const WEIGHTS = { skills: 20, resume: 15, experience: 20, role: 15, location: 10, education: 10, freshness: 10 };
+export const WEIGHTS = { skills: 20, resume: 15, experience: 25, role: 15, location: 10, education: 10, freshness: 5 };
 
 export type Match = {
   score: number;
@@ -90,9 +135,9 @@ const COVERS: Record<string, string[]> = {
   "Node.js": ["Express.js", "NestJS"],
 };
 
-export function hasSkill(skill: string, mine: string[]) {
-  return mine.includes(skill) || (COVERS[skill] ?? []).some((s) => mine.includes(s));
-}
+/** Your skills that answer the one asked for: the same one, and any that include it. */
+export const answersTo = (skill: string, mine: string[]) => [skill, ...(COVERS[skill] ?? [])].filter((s) => mine.includes(s));
+export const hasSkill = (skill: string, mine: string[]) => answersTo(skill, mine).length > 0;
 
 export function match(job: MatchJob, me: Profile, now = new Date()): Match {
   const have = job.skills.filter((s) => hasSkill(s, me.skills));
@@ -105,8 +150,9 @@ export function match(job: MatchJob, me: Profile, now = new Date()): Match {
   // Real postings run from about 0.45 for network support to 0.75 for the
   // closest jobs, so that range is spread over the points.
   const resume = job.closeness === null ? 0.5 : Math.min(1, Math.max(0, (job.closeness - 0.45) / 0.3));
-  const experience =
-    job.minYears === null ? 0.5 : job.minYears <= me.years ? 1 : Math.max(0, 1 - (job.minYears - me.years) / 3);
+  const { checks } = eligibility(job, me);
+  // Proof counts most. Words like "junior" in a title are worth more than silence.
+  const experience = { Eligible: 1, Unknown: job.entryLabel || job.openToFreshers ? 0.7 : job.level === "Some experience" ? 0.3 : 0.5, "Not eligible": 0 }[checks[0].verdict];
   const role = !me.roles.length ? 0.5 : job.roles.some((r) => me.roles.includes(r)) ? 1 : 0;
   const location =
     (job.workMode === "Remote" && me.openToRemote) || job.cities.some((c) => me.cities.includes(c))
@@ -114,7 +160,7 @@ export function match(job: MatchJob, me: Profile, now = new Date()): Match {
       : job.cities.length === 0
         ? 0.5
         : 0.2;
-  const education = eligibility(job, me).checks.filter((c) => c.label !== "Experience");
+  const education = checks.slice(1);
   const educationFit = education.length
     ? education.reduce((sum, c) => sum + { Eligible: 1, Unknown: 0.5, "Not eligible": 0 }[c.verdict], 0) / education.length
     : 0.5;
@@ -127,7 +173,7 @@ export function match(job: MatchJob, me: Profile, now = new Date()): Match {
     { label: "Experience", points: experience * WEIGHTS.experience, of: WEIGHTS.experience },
     { label: "Role", points: role * WEIGHTS.role, of: WEIGHTS.role },
     { label: "Location", points: location * WEIGHTS.location, of: WEIGHTS.location },
-    { label: "Education", points: educationFit * WEIGHTS.education, of: WEIGHTS.education },
+    { label: "Other rules", points: educationFit * WEIGHTS.education, of: WEIGHTS.education },
     { label: "Freshness", points: freshness * WEIGHTS.freshness, of: WEIGHTS.freshness },
   ].map((p) => ({ ...p, points: Math.round(p.points) }));
 
