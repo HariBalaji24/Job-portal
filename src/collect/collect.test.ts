@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import type { Db } from "../db/index.ts";
+import { getDb, type Db } from "../db/index.ts";
 import * as schema from "../db/schema.ts";
 import type { RawJob } from "../lib/types.ts";
 import { collectAll, collectSource } from "./collect.ts";
@@ -232,4 +232,11 @@ test("reads a Lever job whose text comes only as HTML", async () => {
   };
   const [only] = await withPages(pages, () => PROVIDERS.lever.fetch("acme", "Acme"));
   assert.equal(only.description, "Experience: 0-1 years");
+});
+
+test("two queries never share a connection, because that hangs Supabase's pooler", () => {
+  process.env.DATABASE_URL = "postgres://nobody@localhost/none";
+  const { options } = (getDb() as unknown as { $client: { options: { max_pipeline: number; query_timeout: number } } }).$client;
+  assert.equal(options.max_pipeline, 1);
+  assert.ok(options.query_timeout > 0 && options.query_timeout <= 60, "a silent pooler ends in an error, not in a stall");
 });
