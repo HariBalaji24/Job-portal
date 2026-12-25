@@ -31,7 +31,8 @@ npm run dev
 | Sign-in and sessions | `src/lib/login.ts`, `src/lib/session.ts`, `src/proxy.ts` |
 | Phone alerts and the offline page | `src/lib/alerts.ts`, `public/sw.js`, `public/offline.html` |
 | Calendar dates | `src/lib/agenda.ts` |
-| Jobs you add yourself | `src/lib/by-hand.ts` |
+| Jobs you add yourself or share from another app | `src/lib/by-hand.ts` |
+| Searches on portals the app does not read | `src/lib/portals.ts` |
 | Tables | `src/db/schema.ts`. Run `npm run db:generate` after a change |
 
 Rules it follows:
@@ -53,6 +54,7 @@ Rules it follows:
 - Required and preferred experience are read apart. Only required experience can rule you out.
 - Eligibility, skills, resume strength and match score are four separate answers. The score only orders the list.
 - Tailoring only reorders your resume. It cannot add a claim.
+- Naukri and Internshala forbid reading their pages by a program, and Indeed closed its public search API. The app never reads those sites. It opens a ready search there, and you share a job back to it.
 - It never submits an application.
 - Alerts go out after a scheduled check, between 8 in the morning and 10 at night, Indian time. Each new job is announced once.
 - Jobs from Himalayas, Jobicy and Remote OK show their name and link back, as their terms ask.

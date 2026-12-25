@@ -10,6 +10,32 @@ export const BY_HAND = "manual";
 export type HandJob = { title: string; company: string; link: string; location: string; description: string; deadline: string };
 export const HAND_FIELDS = ["title", "company", "link", "location", "description", "deadline"] as const;
 
+const LINK = /https?:\/\/\S+/g;
+const AT = /^(.+?)\s+(?:at|@)\s+(.+)$/i;
+
+/**
+ * Reads what a phone hands over when you share a job. Android puts the link in the
+ * text, and every portal words the rest its own way, so you check the form before saving.
+ */
+export function fromShare({ title = "", text = "", url = "" }: { title?: string; text?: string; url?: string }): Partial<HandJob> | null {
+  const link = `${url} ${text} ${title}`.match(LINK)?.[0];
+  if (!link && !title && !text) return null;
+  const clean = (s: string) => s.replace(LINK, "").replace(/\s+/g, " ").trim();
+  // Page titles end in "| Naukri.com", and some portals name the job in the address: /developer-intern-at-acme123
+  const path = /^https?:\/\/[^/]+(?:\/[^/?#]*)*?\/([^/?#]*-at-[^/?#]*)/.exec(link ?? "")?.[1] ?? "";
+  const fromPath = path.replace(/-?\d+$/, "").replaceAll("-", " ").replace(/^work from home /, "").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const heading = clean(title).replace(/\s*\|.*$/, "").replace(/^.*\bjob on \w+(?:\.com)?\W+/i, "");
+  const named = [heading, fromPath].map((s) => AT.exec(s)).find((m) => m && !/^check out\b/i.test(m[1]));
+  const body = clean(text) === clean(title) ? "" : text.replace(LINK, "").trim();
+  return {
+    title: named?.[1] ?? (/^check out\b/i.test(heading) ? "" : heading),
+    company: named?.[2].replace(/\s+(?:in|-)\s.*$/i, "") ?? "",
+    link: link ?? "",
+    // A line such as "Look at this job" is no description.
+    description: body.length > 200 ? body : "",
+  };
+}
+
 const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 
 /** What is wrong with a job, or null. */

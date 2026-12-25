@@ -55,13 +55,15 @@ There is no lock across all addresses on purpose: it would let a stranger keep y
 
 ## Tests
 
-- `npm test`: 61 tests, in memory, no network.
+- `npm test`: 63 tests, in memory, no network.
 - Browser suites run from outside the repository: Chromium in full on a local copy and on the live site, Firefox 162 and WebKitGTK 2.52 with one shorter flow on the live site.
 - Phone checks are simulated: screen sizes, touch, offline, blocked alerts, a delivered alert. Not checked on a real phone: installing the app, receiving an alert, the download folder, and Safari on an iPhone.
 - The Profile page checks the first two on the phone itself. "Send a test alert" says "It arrived" only after the phone has shown it, and the page says when CareerRadar runs as an installed app.
 
 ## Still weak
 
+- Jobs that are posted only on Naukri, LinkedIn, Indeed, Internshala or similar portals do not arrive by themselves. "Search other portals" opens a ready search on each, and Android's share list sends a job to the Tracker form. The Naukri, Internshala, foundit and Indeed addresses match pages a web search lists. None was opened from here, and the LinkedIn and Google Jobs filters are unconfirmed.
+- Every portal words a share its own way, so the title or company can come through empty or wrong. The form asks you to check them.
 - Many postings do not state experience, so they stay Unknown until you ask. Two companies publish almost no text: Point72 and 10decoders.
 - Few postings state a salary, a 2027 batch or ECE by name. A script searched the text of every job that was kept and found no batch year or salary that the rules had missed.
 - Rules are patterns, not understanding. Unusual wording can still be misread, which is why each verdict shows its sentence.

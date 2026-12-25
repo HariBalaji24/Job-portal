@@ -3,20 +3,24 @@ import Link from "next/link";
 import { AddJob } from "@/components/AddJob";
 import { TrackerTabs } from "@/components/TrackerTabs";
 import { closesLabel } from "@/lib/agenda";
+import { fromShare } from "@/lib/by-hand";
 import { inDays, shortDate } from "@/lib/format";
 import { getApplications } from "@/lib/queries";
 import { STATUSES } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Tracker" };
 
-export default async function Applications() {
+export default async function Applications({ searchParams }: PageProps<"/applications">) {
+  const given = await searchParams;
+  const one = (value: string | string[] | undefined) => (typeof value === "string" ? value.slice(0, 20_000) : undefined);
+  const shared = fromShare({ title: one(given.title), text: one(given.text), url: one(given.url) });
   const all = await getApplications();
   const groups = STATUSES.map((status) => ({ status, items: all.filter((a) => a.status === status) }));
   return (
     <>
       <h1 className="title">Tracker</h1>
       <TrackerTabs active="/applications" />
-      <AddJob open={all.length === 0} />
+      <AddJob key={JSON.stringify(shared)} open={all.length === 0 || shared !== null} shared={shared} />
       {all.length === 0 ? (
         <p className="mt-6 max-w-prose">
           Nothing tracked yet. Save a job from the{" "}

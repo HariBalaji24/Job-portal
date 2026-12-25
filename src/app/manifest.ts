@@ -7,6 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "CareerRadar",
     start_url: "/",
     display: "standalone",
+    // Puts CareerRadar in Android's share list. The Tracker fills its form from it.
+    share_target: { action: "/applications", method: "GET", params: { title: "title", text: "text", url: "url" } },
     background_color: "#e7eef7",
     theme_color: "#1f2b6b",
     icons: [

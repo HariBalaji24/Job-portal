@@ -31,7 +31,12 @@ export default async function Jobs({ searchParams }: PageProps<"/jobs">) {
 
   return (
     <>
-      <h1 className="title">Jobs</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="title">Jobs</h1>
+        <Link href="/jobs/portals" className="btn">
+          Search other portals
+        </Link>
+      </div>
       <nav aria-label="Job lists" className="-mx-4 mt-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
         {Object.entries(VIEWS).map(([view, label]) => (
           <Link

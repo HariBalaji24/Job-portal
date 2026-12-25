@@ -4,12 +4,14 @@ import { questionFor } from "./ask.ts";
 import { extract, htmlToText, readFacts } from "./extract.ts";
 import { applyFilters, parseFilters } from "./filters.ts";
 import { today } from "./format.ts";
+import { fromShare } from "./by-hand.ts";
 import { eligibility, match } from "./match.ts";
 import type { JobItem } from "./open-jobs.ts";
+import { MORE_PORTALS, searchesFor } from "./portals.ts";
 import { experienceIn, graduationYears } from "./requirements.ts";
 import { skillsIn } from "./skills.ts";
 import { coverage, needsOwnResume, skillProof, suitability, tailor, versionOf } from "./tailor.ts";
-import { EMPTY_PROFILE, type Profile, type RawJob } from "./types.ts";
+import { EMPTY_PROFILE, ROLES, type Profile, type RawJob } from "./types.ts";
 
 const raw = (over: Partial<RawJob> = {}): RawJob => ({
   externalId: "x",
@@ -422,4 +424,35 @@ test("your own answer settles a job, and the question asks only what is open", (
   };
   assert.deepEqual(ask("B.Tech in Computer Science"), ["1. Can a fresher without work experience apply?", "2. Can 2027 graduates apply?", "3. Is the ECE branch accepted?", "4. What is the pay?"]);
   assert.deepEqual(ask("2027 batch, ECE or CSE", "INR 4 LPA"), ["1. Can a fresher without work experience apply?"]);
+});
+
+test("opens the right search on each portal", () => {
+  const urls = (...args: Parameters<typeof searchesFor>) => searchesFor(...args).map((p) => p.url);
+  // Each of these pages exists in a web search.
+  const known = [
+    "https://www.naukri.com/fresher-software-developer-jobs-in-chennai",
+    "https://internshala.com/internships/software-development-internship-in-chennai/",
+    "https://internshala.com/fresher-jobs/software-development-jobs-in-chennai/",
+    "https://www.foundit.in/search/fresher-software-developer-jobs-in-chennai",
+  ];
+  for (const url of known) assert.ok(urls("Software engineering", "Chennai").includes(url), url);
+  assert.ok(urls("Data", "Hyderabad").includes("https://www.foundit.in/search/fresher-data-analyst-jobs-in-hyderabad-secunderabad"));
+  assert.ok(urls("Data", null).includes("https://internshala.com/internships/data-science-internship/"));
+  for (const role of ROLES) for (const url of urls(role, "Pune")) assert.doesNotMatch(url, /undefined|null|\s/);
+  for (const [, url] of MORE_PORTALS) assert.equal(new URL(url).protocol, "https:");
+});
+
+test("fills the form from what a phone shares", () => {
+  const share = (over: Parameters<typeof fromShare>[0]) => {
+    const { title, company, link } = fromShare(over)!;
+    return [title, company, link];
+  };
+  const link = "https://www.linkedin.com/jobs/view/4123";
+  assert.deepEqual(share({ text: `Check out this job at Acme: ${link}` }), ["", "", link], "the title is not in there");
+  assert.deepEqual(share({ title: "Software Engineer at Acme Labs", text: link }), ["Software Engineer", "Acme Labs", link]);
+  assert.deepEqual(share({ title: "Data Intern at Acme in Chennai | Internshala", url: link }), ["Data Intern", "Acme", link]);
+  const page = "https://internshala.com/internship/detail/work-from-home-web-scraping-internship-at-smollan-india1786527587";
+  assert.deepEqual(share({ text: `Look at this ${page}` }), ["Web Scraping Internship", "Smollan India", page]);
+  assert.equal(fromShare({}), null);
+  assert.equal(fromShare({ text: `${link}\n${"We need Java. ".repeat(20)}` })!.description?.startsWith("We need Java."), true);
 });
