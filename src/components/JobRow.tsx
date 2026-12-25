@@ -9,7 +9,8 @@ import { TrackButton } from "./TrackButton";
 const COLOR = { Eligible: "text-good", Unknown: "text-mute", "Not eligible": "text-bad" };
 
 /** The verdict and the rule behind it. The years are not repeated, because the row shows them already. */
-function verdictText({ verdict, stretch, reason, minYears }: JobItem) {
+function verdictText({ verdict, stretch, reason, minYears, myAnswer }: JobItem) {
+  if (myAnswer) return `${verdict}, you checked`;
   const name = verdict === "Unknown" ? "Eligibility unknown" : stretch ? "Stretch, a little over your level" : verdict;
   if (!reason || stretch) return name;
   if (reason.label !== "Experience") return `${name}. ${reason.label}: ${reason.asks}`;

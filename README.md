@@ -25,6 +25,7 @@ npm run dev
 | Storing and closing jobs | `src/collect/collect.ts` |
 | Reading facts from a posting | `src/lib/extract.ts`, `src/lib/requirements.ts`, `src/lib/skills.ts` |
 | Eligibility and match score | `src/lib/match.ts` |
+| Question to a company | `src/lib/ask.ts` |
 | Closeness to your resume | `src/lib/closeness.ts`, `model/` |
 | Resume tailoring and PDF | `src/lib/tailor.ts`, `src/lib/pdf.ts` |
 | Sign-in and sessions | `src/lib/login.ts`, `src/lib/session.ts`, `src/proxy.ts` |
@@ -45,6 +46,9 @@ Rules it follows:
 - One saved resume serves every job that would put the same project first. Automatic versions only change the order, never the words. A job says so when it is worth its own version.
 - A small model inside the app compares your resume with each job. Neither is sent to an AI service. It gives up to 15 of the 100 match points and never changes eligibility.
 - "Eligible" needs a sentence in the posting that shows freshers can apply, and no rule you miss. "Not eligible" needs a stated rule that you do not meet. Everything else is "Unknown". The job page quotes the sentence behind each rule. A title alone never makes a job eligible.
+- A board's own level label counts only when it says mid-senior or director. Jobs labelled "entry level" or "associate" mostly still ask for years, so those labels prove nothing.
+- A posting that wants a finished degree stays "Unknown" until you graduate.
+- Your own answer on a job, "I can apply" or "I cannot apply", beats what the posting says. It is always marked as yours, and a collection never changes it.
 - Required and preferred experience are read apart. Only required experience can rule you out.
 - Eligibility, skills, resume strength and match score are four separate answers. The score only orders the list.
 - Tailoring only reorders your resume. It cannot add a claim.

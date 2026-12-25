@@ -96,12 +96,14 @@ export function experienceIn(text: string): { required: Years | null; preferred:
 
 const NO_FRESHERS = /\bno freshers\b|\bnot (?:for|open to|suitable for) freshers\b|\bfreshers?,? (?:please |kindly )?(?:do not|don['’]t|need not|should not|cannot|excuse|are not)\b/i;
 const FRESHERS = [
-  /\bfreshers?\b(?! who (?:joined|have))/gi,
+  /\bfreshers?(?:to)?\b(?! who (?:joined|have))/gi,
   /\b(?:recent|new|fresh|graduating|current)\s+(?:[\w-]+ )?(?:graduates?|grads?|pass-?outs?)\b/gi,
   /\b(?:final|pre-?final|penultimate|last)[- ]year\s+(?:[\w./-]+ )?(?:students?|undergraduates?|engineering|b\.?\s?tech|b\.?e\b)|\bfinal[- ]years?\s*(?:,|\(|or\b|and\b|\/)/gi,
   /\bno (?:prior |previous |professional |formal |work |working |full-time |industry )*experience (?:is |are )?(?:required|needed|necessary|mandatory)\b/gi,
   /\b(?:work|professional|industry|full-time) experience is not (?:required|needed|necessary|mandatory|expected)\b/gi,
   /\b(?:pursuing|enrolled in|studying (?:for|towards)|completing)\b[^.\n]{0,70}\b(?:degree|diploma|bachelor|master|b\.?\s?tech|b\.?e\b|bca|mca|engineering|graduation|program)/gi,
+  /\b(?:degree|graduation|b\.?\s?tech)\b[^.\n]{0,25}\bin progress\b/gi,
+  /\b(?:don['’]t|do not) need (?:[\w-]+ )?years\b|\brather than (?:your |the )?years of experience\b/gi,
   /\b(?:entry[- ]level|early[- ]careers?)\s+(?:[\w-]+\s+){0,2}?(?:roles?|positions?|jobs?|opportunit\w+|engineers?|developers?|professionals?|candidates?|individuals?|talent)\b/gi,
   /(?:^|\n)\W*(?:college |university |engineering )?(?:students?|undergraduates)\b|\bstudents?\b[^.\n]{0,60}\b(?:are welcome|are eligible|(?:can|may) (?:also )?apply|encouraged to apply)\b/gi,
 ];
@@ -140,17 +142,24 @@ export function fresherQuote(text: string, internship: boolean, yearsQuote = "")
 const JOB = "(?:engineer|developer|architect|analyst|scientist|programmer|consultant|specialist|administrator|tester)";
 const SENIOR_ROLE = new RegExp(`\\b(?:seeking|looking for|hiring|as|for|join us as)\\s+(?:an?|our)\\s+(?:[\\w-]+ ){0,2}?(?:senior|staff|principal|lead)\\s+(?:[\\w+#./&-]+ ){0,3}${JOB}\\b`, "i");
 const EXPERIENCED = /\b(?:seeking|looking for|hiring|need|require)\s+(?:an?\s+)?(?:[\w-]+,?\s+(?:and\s+)?){0,4}?(?:experienced|seasoned)\s+[\w.#+]|\b(?:multiple|several|many|extensive|significant)\s+(?:[\w-]+\s+){0,2}years\b[^.\n]{0,60}\bexperience\b|\bextensive\s+(?:[\w/-]+\s+){0,4}experience\b/i;
-const SOME_EXPERIENCE = /\b(?:proven|strong|solid|hands-on|prior|previous|demonstrated|practical|commercial|professional|industry|deep|production)\s+(?:[\w/-]+\s+){0,4}experience\b/gi;
+const SOME_EXPERIENCE = /\b(?:proven|strong|solid|hands[- ]on|prior|previous|demonstrated|practical|substantial|commercial|professional|industry|deep|production),?\s+(?:[\w/-]+\s+){0,4}experience\b/gi;
 /** Sentences about the company, the team or what the job teaches. */
 const NOT_A_RULE = /\b(?:our|we|us)\b|\b(?:gain|get|build|receive|offers?|opportunity|you will|you['’]ll)\b/i;
 const JUNIOR_ROLE = new RegExp(`\\b(?:an?|our|the|as)\\s+(?:[\\w-]+ )?(?:junior|jr\\.?|trainee|associate|graduate)\\s+(?:[\\w+#./&-]+ ){0,3}${JOB}\\b`, "i");
 
+/** Companies also set a level. "Entry level" and "Associate" jobs often ask for years, so only the levels above them prove something. */
+const LABEL = /^Job level: (?:mid-senior|director)\b[^.\n]*/im;
+/** "Lead Data Engineer" as the first line says more than a vague title above it. */
+const SENIOR_HEADING = new RegExp(`^\\W*(?:job title:?\\s*)?(?:senior|sr\\.?|staff|principal|lead)\\s+(?:[\\w+#./&-]+ ){0,3}${JOB}\\b[^.\\n]{0,30}(?=\\n|$)`, "i");
+
 /** What the description calls the person it wants, when it gives no number of years. */
 export function levelIn(text: string): { level: Level; quote: string } | null {
   const [senior, experienced, junior] = [SENIOR_ROLE, EXPERIENCED, JUNIOR_ROLE].map((pattern) => first(text, pattern));
-  if (senior) return { level: "Senior", quote: senior };
+  const [heading, label] = [SENIOR_HEADING, LABEL].map((pattern) => first(text, pattern));
+  if (senior ?? heading) return { level: "Senior", quote: (senior ?? heading)! };
   // "Extensive internship experience" is something a student can have.
   if (experienced && !/\bintern/i.test(experienced)) return { level: "Experienced", quote: experienced };
+  if (label) return { level: "Experienced", quote: label };
   if (junior) return { level: "Junior", quote: junior };
   const main = text.replace(preferredSection(text), "");
   for (const m of main.matchAll(SOME_EXPERIENCE)) {
@@ -204,7 +213,10 @@ export function branchesIn(text: string): { branches: string[]; related: boolean
   const degree = /\b(?:B\.?\s?[Tt]ech|BTECH|b\.?tech|B\.?\s?E\b|[Bb]achelor\w*|BACHELOR\w*|[Dd]egree|M\.?\s?[Tt]ech|[Bb]ranch(?:es)?|[Ss]treams?|20[23]\d batch|[Gg]raduat(?:es?|ion))\b/g;
   for (const m of text.matchAll(degree)) {
     const lead = text.slice(Math.max(0, m.index - 60), m.index).split("\n").at(-1)!;
-    const near = lead + text.slice(m.index, m.index + 180).split("\n")[0];
+    const [line] = text.slice(m.index, m.index + 180).split("\n");
+    // "Bachelor's degree in:" goes on in the bullets below it. The length stays the same for the quote.
+    const bullets = line.trimEnd().endsWith(":") ? text.slice(m.index + line.length, m.index + 330).match(/^(?:\s*\n\s*•[^\n]{0,60})+/)?.[0] : "";
+    const near = lead + line + (bullets ?? "").replaceAll("\n", " ");
     const inside = (part: string) => BRANCHES.filter(([, re]) => re.test(part));
     const named = inside(near).map(([name]) => name);
     if (named.length === 0 && !ANY_BRANCH.test(near)) continue;
@@ -255,6 +267,17 @@ export function countryIn(text: string): { country: string; quote: string } | nu
   return null;
 }
 
+const FINISHED = /[^.\n•]*\b(?:(?:recently|already|must have|should have|having) (?:completed|finished|graduated)|graduated (?:in|within) the (?:last|past))\b[^\n•]*/gi;
+
+/** The sentence that wants a finished degree, when it leaves no room for students. */
+export function finishedDegreeIn(text: string): string | undefined {
+  for (const m of text.matchAll(FINISHED)) {
+    if (/\bdegree|\bbachelor|\bgraduat|\bb\.?\s?(?:tech|e)\b|\bengineering\b/i.test(m[0]) && !/\bpursuing\b|\bcurrently\b|\bstudents?\b|\bfinal[- ]year|\bin progress\b|\bprefer/i.test(m[0])) {
+      return quoteAt(text, m.index + m[0].search(/\w/), m[0].trim().length);
+    }
+  }
+}
+
 const NO_BACKLOGS = /\bno (?:active |standing |current |pending |history of )*(?:backlogs?|arrears?)\b/i;
 const TOP_COLLEGES =
   /\b(?:from|at) (?:an? |the |india['’]s )?(?:tier[- ]?(?:1|one|i)|premier|top)\b[^.\n]{0,40}\b(?:college|institut|universit)\w*(?![^\n]{0,60}\bprefer)/i;
@@ -274,10 +297,11 @@ export function requirementsIn(text: string, internship: boolean, posted?: Date,
   const backlogs = first(text, NO_BACKLOGS);
   const college = first(text, TOP_COLLEGES);
   const degree = higherDegreeIn(text);
+  const finished = finishedDegreeIn(text);
   const joining = internship ? undefined : first(text, JOIN_NOW);
   const evidence: Evidence = {
     years: required?.quote, preferredYears: preferred?.quote, freshers, level: level?.quote, gradYears: batch.quote,
-    branches: branch.quote, cgpa: cgpa?.quote, country: country?.quote, backlogs, college, degree, joining,
+    branches: branch.quote, cgpa: cgpa?.quote, country: country?.quote, backlogs, college, degree, finished, joining,
   };
-  return { required, preferred, freshers, level, batch, branch, cgpa, country, backlogs, college, degree, joining, evidence };
+  return { required, preferred, freshers, level, batch, branch, cgpa, country, backlogs, college, degree, finished, joining, evidence };
 }

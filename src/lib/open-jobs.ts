@@ -29,8 +29,8 @@ export type JobItem = Row & {
 function rank(row: Row, me: Profile): JobItem {
   const { score, have, missing } = match(row, me);
   const { verdict, stretch, checks } = eligibility(row, me);
-  const reason = verdict === "Eligible" ? null : checks.find((c) => c.verdict === verdict)!;
-  return { ...row, verdict, stretch, reason: reason && { label: reason.label, asks: reason.asks }, score, have, missing };
+  const reason = row.myAnswer ? null : checks.find((c) => c.verdict === verdict && verdict !== "Eligible");
+  return { ...row, verdict, stretch, reason: reason ? { label: reason.label, asks: reason.asks } : null, score, have, missing };
 }
 
 /** Open jobs, one per company, title and place, because companies often repost. */
@@ -47,13 +47,14 @@ export async function openJobs(db: Db, me: Profile, q = ""): Promise<JobItem[]> 
   return onePer(reposts, (row) => (row.text ? `${row.text}|${place(row)}` : String(row.id))).map((row) => rank(row, me));
 }
 
-/** Keeps the newest of each group, but never hides the one you are tracking. */
+/** Keeps the newest of each group, but never hides the one you track or gave an answer for. */
 function onePer(rows: Row[], keyOf: (row: Row) => string): Row[] {
   const kept = new Map<string, Row>();
   for (const row of rows) {
     const other = kept.get(keyOf(row));
     const newer = !other || (row.postedAt ?? row.firstSeenAt) > (other.postedAt ?? other.firstSeenAt);
-    if (!other || (row.status && !other.status) || (newer && !other.status)) kept.set(keyOf(row), row);
+    const yours = (r: Row) => Number(r.status !== null) * 2 + Number(r.myAnswer !== null);
+    if (!other || yours(row) > yours(other) || (newer && yours(row) === yours(other))) kept.set(keyOf(row), row);
   }
   return [...kept.values()];
 }

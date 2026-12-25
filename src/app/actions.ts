@@ -16,6 +16,7 @@ import { ALL_CITIES } from "@/lib/extract";
 import { today } from "@/lib/format";
 import { deviceName, signIn, WINDOW_MINUTES } from "@/lib/login";
 import { COOKIE, SESSION_DAYS, sessionId } from "@/lib/session";
+import { ANSWERS, type Answer } from "@/lib/match";
 import { ALL_SKILLS } from "@/lib/skills";
 import { ROLES, STATUSES, type Profile, type Status } from "@/lib/types";
 import { requireUser } from "@/lib/user";
@@ -77,6 +78,14 @@ export async function setStatus(jobId: number, status: Status) {
       .onConflictDoUpdate({ target: applications.jobId, set: { status, appliedOn, updatedAt: new Date() } });
     await tx.insert(statusHistory).values({ jobId, status });
   });
+  refresh();
+}
+
+/** Records whether you can apply, or takes that back. */
+export async function answerJob(jobId: number, answer: Answer | null) {
+  await requireUser();
+  if (answer !== null && !ANSWERS.includes(answer)) throw new Error("Unknown answer");
+  await getDb().update(jobs).set({ myAnswer: answer }).where(eq(jobs.id, jobId));
   refresh();
 }
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { questionFor } from "./ask.ts";
 import { extract, htmlToText, readFacts } from "./extract.ts";
 import { applyFilters, parseFilters } from "./filters.ts";
 import { today } from "./format.ts";
@@ -364,4 +365,60 @@ test("resume suitability needs enough skills to judge by", () => {
   assert.equal(level("Python", "AWS", "Kafka", "Go"), "Weak");
   assert.equal(level("Python", "JavaScript"), "Cannot tell");
   assert.equal(level(), "Cannot tell");
+});
+
+test("proof that freshers fit comes in many forms", () => {
+  for (const description of [
+    "Bachelor's degree (completed or in progress) in computer science",
+    "You don't need years of enterprise deployment experience",
+    "We evaluate demonstrated ability rather than years of experience, degrees or titles",
+    "We want an innovative Software Developer (frontend)fresherto join our team",
+  ]) {
+    const { Experience } = judge({ description }).checks;
+    assert.equal(Experience.verdict, "Eligible", description);
+    assert.equal(Experience.quotes.length, 1, description);
+  }
+  assert.equal(judge({ description: "You need years of experience in Java" }).verdict, "Unknown");
+});
+
+test("a level the company set counts only where it proves something", () => {
+  const level = (label: string, text = "Build things.") => judge({ description: `Job level: ${label}.\n\n${text}` });
+  assert.equal(level("Mid-Senior Level").verdict, "Not eligible");
+  assert.deepEqual(level("Mid-Senior Level").checks.Experience.quotes, ["Job level: Mid-Senior Level"]);
+  // Most jobs with these labels still ask for years, so neither is a yes or a no.
+  assert.equal(level("Entry level").verdict, "Unknown");
+  assert.equal(level("Associate").verdict, "Unknown");
+  assert.equal(level("Mid-Senior Level", "Freshers can apply.").verdict, "Eligible", "the text beats the label");
+  assert.equal(judge({ title: "Data Specialist", description: "Lead Data Engineer\n\nPrimary skills" }).verdict, "Not eligible");
+  assert.equal(judge({ title: "Data Specialist", description: "Lead data projects.\n\nPrimary skills" }).verdict, "Unknown");
+});
+
+test("reads branches from the bullets under a degree", () => {
+  const f = facts({ description: "• A Bachelor's degree (B.E. or B.Tech) in:\n• Computer Science\n\n• Electronics & Telecommunications\n\n• Strong basics" });
+  assert.deepEqual([f.branches, f.evidence.branches], [["CSE", "ECE"], "Computer Science"]);
+  assert.deepEqual(facts({ description: "A degree in any field\n• Electronics shops are our customers" }).branches, []);
+});
+
+test("a degree that has to be finished is something a student must check", () => {
+  const student = { ...me, gradYear: new Date().getFullYear() + 1 };
+  const check = (description: string, who = student) => eligibility(facts({ description }), who).checks.find((c) => c.label === "Finished degree");
+  assert.equal(check("• Recently completed a Bachelor's degree (B.E. or B.Tech.) in ECE")?.verdict, "Unknown");
+  assert.equal(check("Graduated within the last 6 months")?.quotes[0], "Graduated within the last 6 months");
+  assert.equal(check("Currently pursuing or recently completed a degree in ECE"), undefined);
+  assert.equal(check("We recently completed our Series B"), undefined);
+  assert.equal(check("Recently completed a degree in ECE", { ...me, gradYear: 2020 }), undefined, "you have yours");
+});
+
+test("your own answer settles a job, and the question asks only what is open", () => {
+  const f = facts({ description: "B.Tech in Computer Science" });
+  const open = eligibility(f, me);
+  assert.equal(open.verdict, "Unknown");
+  assert.equal(eligibility({ ...f, myAnswer: "yes" }, me).verdict, "Eligible");
+  assert.equal(eligibility({ ...f, myAnswer: "no" }, me).verdict, "Not eligible");
+  const ask = (description: string, salary: string | null = null) => {
+    const { checks, unstated } = eligibility(facts({ description }), me);
+    return questionFor({ title: "Developer", companyName: "Acme", salary }, me, checks, unstated).split("\n").slice(1, -1);
+  };
+  assert.deepEqual(ask("B.Tech in Computer Science"), ["1. Can a fresher without work experience apply?", "2. Can 2027 graduates apply?", "3. Is the ECE branch accepted?", "4. What is the pay?"]);
+  assert.deepEqual(ask("2027 batch, ECE or CSE", "INR 4 LPA"), ["1. Can a fresher without work experience apply?"]);
 });

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import "./install";
 
 const LINKS = [
   ["/", "Today", "M12 12 18 6M12 3a9 9 0 1 0 9 9M12 7.5A4.5 4.5 0 1 0 16.5 12"],

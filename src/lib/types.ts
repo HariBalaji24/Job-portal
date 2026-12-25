@@ -47,7 +47,7 @@ export type Level = "Senior" | "Experienced" | "Some experience" | "Junior";
 export type Evidence = Partial<
   Record<
     | "years" | "preferredYears" | "freshers" | "level" | "gradYears" | "branches"
-    | "cgpa" | "country" | "backlogs" | "college" | "degree" | "joining",
+    | "cgpa" | "country" | "backlogs" | "college" | "degree" | "finished" | "joining",
     string
   >
 >;
@@ -82,6 +82,8 @@ export type Facts = {
   topCollegesOnly: boolean;
   /** The posting asks for a master's degree or a PhD, and no first degree is enough. */
   higherDegree: boolean;
+  /** The posting wants a degree that is already finished. */
+  finishedDegree: boolean;
   /** The country a remote job is kept for, when that leaves India out. */
   onlyIn: string | null;
   joinsNow: boolean;

@@ -4,8 +4,10 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { creditFor } from "@/collect/providers";
 import { SavedResume } from "@/components/SavedResume";
+import { SettleIt } from "@/components/SettleIt";
 import { TrackForm } from "@/components/TrackForm";
 import { closesLabel } from "@/lib/agenda";
+import { questionFor } from "@/lib/ask";
 import { BY_HAND } from "@/lib/by-hand";
 import { ago, experienceLabel, inDays, placeLabel, shortDate } from "@/lib/format";
 import { eligibility, match } from "@/lib/match";
@@ -116,7 +118,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
           <section>
             <h2 className="heading border-b-2 border-ink pb-2">Can you apply?</h2>
             <p className={`mt-3 font-medium ${COLOR[verdict]}`}>
-              {stretch ? "A stretch. It asks for a little more experience than you have, and nothing else rules you out." : VERDICT_TEXT[verdict]}
+              {job.myAnswer ? `${verdict}. You checked this yourself. The posting says:` : stretch ? "A stretch. It asks for a little more experience than you have, and nothing else rules you out." : VERDICT_TEXT[verdict]}
             </p>
             <ul className="mt-2 divide-y divide-line">
               {checks.map((c) => (
@@ -132,6 +134,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               ))}
             </ul>
             {unstated.length > 0 && <p className="mt-2 text-mute">The posting does not name a {unstated.join(" or a ")}.</p>}
+            {(job.myAnswer || stretch || verdict === "Unknown") && <SettleIt jobId={job.id} answer={job.myAnswer} question={questionFor(job, me, checks, unstated)} />}
           </section>
           <section>
             <h2 className="heading border-b-2 border-ink pb-2">Your application</h2>

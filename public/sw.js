@@ -23,7 +23,13 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   const { title, body, url } = event.data.json();
-  event.waitUntil(self.registration.showNotification(title, { body, icon: "/icon-192.png", badge: "/icon-badge.png", data: { url } }));
+  event.waitUntil(
+    self.registration
+      .showNotification(title, { body, icon: "/icon-192.png", badge: "/icon-badge.png", data: { url } })
+      // Lets the Profile page confirm that alerts really reach this device.
+      .then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+      .then((pages) => pages.forEach((page) => page.postMessage("alert-shown"))),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {

@@ -5,8 +5,12 @@ export type Verdict = "Eligible" | "Not eligible" | "Unknown";
 /** One rule, with the sentences from the posting that state it. No quotes means the posting says nothing. */
 export type Check = { label: string; asks: string; have: string; verdict: Verdict; quotes: string[] };
 
+/** What you found out yourself, for example by asking the company. */
+export const ANSWERS = ["yes", "no"] as const;
+export type Answer = (typeof ANSWERS)[number];
+
 /** Lists leave the quotes out, because they are long. */
-type Asks = Omit<Facts, "evidence"> & { evidence?: Evidence };
+type Asks = Omit<Facts, "evidence"> & { evidence?: Evidence; myAnswer?: Answer | null };
 export type MatchJob = Asks & { postedAt: Date | null; firstSeenAt: Date; closeness: number | null };
 
 export type Eligibility = {
@@ -99,6 +103,10 @@ export function eligibility(job: Asks, me: Profile): Eligibility {
   if (job.higherDegree) {
     checks.push({ label: "Degree", asks: "A master's degree or a PhD", have: "A first degree", verdict: "Not eligible", quotes: quotes("degree") });
   }
+  // Final exams end in May.
+  if (job.finishedDegree && me.gradYear && new Date() < new Date(me.gradYear, 5)) {
+    checks.push({ label: "Finished degree", asks: "A degree you already have", have: `Graduating in ${me.gradYear}`, verdict: "Unknown", quotes: quotes("finished") });
+  }
   if (job.onlyIn) {
     checks.push({ label: "Country", asks: `People in ${job.onlyIn}`, have: "India", verdict: "Not eligible", quotes: quotes("country") });
   }
@@ -107,9 +115,10 @@ export function eligibility(job: Asks, me: Profile): Eligibility {
   }
 
   const failed = checks.filter((c) => c.verdict === "Not eligible");
+  const stated = failed.length ? "Not eligible" : checks.some((c) => c.verdict === "Unknown") ? "Unknown" : "Eligible";
   return {
-    verdict: failed.length ? "Not eligible" : checks.some((c) => c.verdict === "Unknown") ? "Unknown" : "Eligible",
-    stretch: failed.length === 1 && failed[0].label === "Experience" && job.minYears !== null && job.minYears <= me.stretchYears,
+    verdict: job.myAnswer ? (job.myAnswer === "yes" ? "Eligible" : "Not eligible") : stated,
+    stretch: !job.myAnswer && failed.length === 1 && failed[0].label === "Experience" && job.minYears !== null && job.minYears <= me.stretchYears,
     checks,
     unstated: [...(job.gradYears.length ? [] : ["graduation year"]), ...(job.branches.length || job.openToRelatedBranches ? [] : ["branch"])],
   };
@@ -152,7 +161,7 @@ export function match(job: MatchJob, me: Profile, now = new Date()): Match {
   const resume = job.closeness === null ? 0.5 : Math.min(1, Math.max(0, (job.closeness - 0.45) / 0.3));
   const { checks } = eligibility(job, me);
   // Proof counts most. Words like "junior" in a title are worth more than silence.
-  const experience = { Eligible: 1, Unknown: job.entryLabel || job.openToFreshers ? 0.7 : job.level === "Some experience" ? 0.3 : 0.5, "Not eligible": 0 }[checks[0].verdict];
+  const experience = job.myAnswer === "yes" ? 1 : { Eligible: 1, Unknown: job.entryLabel || job.openToFreshers ? 0.7 : job.level === "Some experience" ? 0.3 : 0.5, "Not eligible": 0 }[checks[0].verdict];
   const role = !me.roles.length ? 0.5 : job.roles.some((r) => me.roles.includes(r)) ? 1 : 0;
   const location =
     (job.workMode === "Remote" && me.openToRemote) || job.cities.some((c) => me.cities.includes(c))

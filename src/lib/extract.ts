@@ -6,7 +6,7 @@ import type { Employment, Facts, RawJob, Role, WorkMode } from "./types.ts";
 const MAX_YEARS = 3;
 
 const SENIOR =
-  /^pr\b|\b(senior|sr|snr|staff|principal|lead|leader|manager|director|head|vp|vice president|architect|chief|expert|avp|distinguished|fellow|mid[- ]level)\b|\b(ii|iii|iv|v)\b|\b(?:engineer|developer|sde|swe|analyst|scientist|mts|l)[ -]*[2-9]\b/i;
+  /^pr\b|\b(senior|sr|snr|staff|principal|lead|leader|manager|director|head|vp|vice president|architect|chief|experts?|avp|distinguished|fellow|mid[- ]level)\b|\b(ii|iii|iv|v)\b|\b(?:engineer|developer|sde|swe|analyst|scientist|mts|l)[ -]*[2-9]\b/i;
 const INTERN = /\b(intern|interns|internship|internships|apprentice|apprenticeship)\b/i;
 const GRADUATE =
   /\b(graduate|trainee|campus|new grad|university grad|early career|get|off[- ]?campus|development program(?:me)?)\b/i;
@@ -196,6 +196,7 @@ export function readFacts(raw: RawJob): Facts {
     noBacklogs: asks.backlogs !== undefined,
     topCollegesOnly: asks.college !== undefined,
     higherDegree: asks.degree !== undefined,
+    finishedDegree: asks.finished !== undefined,
     // A job in an Indian city is open to people in India, whatever the small print says.
     onlyIn: remote && cities.length === 0 ? (asks.country?.country ?? null) : null,
     joinsNow: asks.joining !== undefined,

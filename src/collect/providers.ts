@@ -84,7 +84,18 @@ const experienceLine = (value: string | null | undefined) => {
   const text = value?.trim();
   return text ? `Experience: ${text}${/^[\d\s.+–-]+$|^\d+ to \d+$/.test(text) ? " years" : ""}\n\n` : "";
 };
+/** The level the company chose for the job. See LABEL in requirements.ts. */
+const levelLine = (value: string | null | undefined) => (value && !/not applicable/i.test(value) ? `Job level: ${value}.\n\n` : "");
 const isEntry = (value: string | null | undefined) => /^\s*0|fresher/i.test(value ?? "");
+
+/**
+ * Pay in rupees. Jobs in India often carry a range for another country, so other
+ * currencies are left out. So are amounts under 1,000, which are typing mistakes.
+ */
+const rupees = (ranges: { min?: number; max?: number; currency?: string }[] = [], per = "") => {
+  const pay = ranges.find((r) => r.currency === "INR" && (r.min ?? 0) >= 1000);
+  return pay && `INR ${[...new Set([pay.min!, pay.max ?? pay.min!])].map((n) => n.toLocaleString("en-IN")).join(" to ")}${per}`;
+};
 
 const firstSegment = (url: URL) => url.pathname.split("/").filter(Boolean)[0] ?? null;
 
@@ -127,8 +138,9 @@ export const PROVIDERS = {
           first_published?: string;
           updated_at?: string;
           application_deadline?: string | null;
+          pay_input_ranges?: { min_cents: number; max_cents: number; currency_type: string }[];
         }[];
-      }>(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(token)}/jobs?content=true`);
+      }>(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(token)}/jobs?content=true&pay_transparency=true`);
       return listOf(data.jobs).map((j) => ({
         externalId: String(j.id),
         title: j.title,
@@ -136,6 +148,7 @@ export const PROVIDERS = {
         url: j.absolute_url,
         location: j.location?.name ?? "",
         description: htmlToText(j.content ?? ""),
+        salary: rupees(j.pay_input_ranges?.map((p) => ({ min: p.min_cents / 100, max: p.max_cents / 100, currency: p.currency_type }))),
         postedAt: iso(j.first_published ?? j.updated_at),
         deadline: dayOf(j.application_deadline),
       }));
@@ -227,7 +240,8 @@ export const PROVIDERS = {
         releasedDate?: string;
         location?: { city?: string; country?: string; remote?: boolean; hybrid?: boolean; fullLocation?: string };
         typeOfEmployment?: { label?: string };
-        experienceLevel?: { id?: string };
+        experienceLevel?: { id?: string; label?: string };
+        customField?: { fieldLabel?: string; valueLabel?: string }[];
       };
       type Detail = {
         postingUrl?: string;
@@ -246,6 +260,9 @@ export const PROVIDERS = {
       }
       return mapLimit(postings, 5, async (j) => {
         const level = j.experienceLevel?.id;
+        const extra = (label: RegExp) => j.customField?.find((f) => label.test(f.fieldLabel ?? ""))?.valueLabel;
+        const years = extra(/^total experience/i);
+        const pay = extra(/salary range/i);
         const raw: RawJob = {
           externalId: j.id,
           title: j.name,
@@ -256,17 +273,18 @@ export const PROVIDERS = {
           commitment: level === "internship" ? "Internship" : j.typeOfEmployment?.label,
           workMode: j.location?.remote ? "Remote" : j.location?.hybrid ? "Hybrid" : undefined,
           entryLevel: level === "internship" || level === "entry_level",
+          salary: pay && /\d{2}/.test(pay) ? pay : undefined,
           postedAt: iso(j.releasedDate),
         };
         // The description needs one more request, so ask only for likely fits.
         if (!extract(raw)) return raw;
         const detail = await getJson<Detail>(`${base}/${encodeURIComponent(j.id)}`);
         const sections = detail.jobAd?.sections ?? {};
-        raw.description = ["jobDescription", "qualifications", "additionalInformation", "companyDescription"]
+        const text = ["jobDescription", "qualifications", "additionalInformation", "companyDescription"]
           .map((key) => sections[key])
           .filter((s) => s?.text)
-          .map((s) => `${s!.title ?? ""}\n${htmlToText(s!.text!)}`)
-          .join("\n\n");
+          .map((s) => `${s!.title ?? ""}\n${htmlToText(s!.text!)}`);
+        raw.description = levelLine(j.experienceLevel?.label) + experienceLine(years) + text.join("\n\n");
         raw.url = detail.postingUrl ?? raw.url;
         return raw;
       });
@@ -300,7 +318,7 @@ export const PROVIDERS = {
         location: (j.locations?.length ? j.locations : [j])
           .map((place) => [place.city, place.country].filter(Boolean).join(", "))
           .join("; "),
-        description: htmlToText(j.description ?? ""),
+        description: levelLine(j.experience) + htmlToText(j.description ?? ""),
         commitment: j.employment_type,
         workMode: j.telecommuting ? "Remote" : undefined,
         entryLevel: /entry level|internship/i.test(j.experience ?? ""),
@@ -320,6 +338,7 @@ export const PROVIDERS = {
           description?: string;
           experience?: string | null;
           jobLocations?: { name?: string; city?: string; countryName?: string }[];
+          salaryRange?: { minimum?: number; maximum?: number; currency?: string; salaryPeriod?: number };
           publishedOn?: string;
         }[]
       >(`${site}/api/jobs/default/active`);
@@ -333,6 +352,10 @@ export const PROVIDERS = {
           .join("; "),
         description: experienceLine(j.experience) + htmlToText(j.description ?? ""),
         entryLevel: isEntry(j.experience),
+        salary: rupees(
+          [{ min: j.salaryRange?.minimum, max: j.salaryRange?.maximum, currency: j.salaryRange?.currency }],
+          { 3: " a month", 4: " a year" }[j.salaryRange?.salaryPeriod ?? 0],
+        ),
         postedAt: iso(j.publishedOn),
       }));
     },

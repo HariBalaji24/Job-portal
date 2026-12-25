@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import {
   boolean, customType, date, index, integer, jsonb, pgTable, real, serial, text, timestamp, unique, uuid,
 } from "drizzle-orm/pg-core";
+import type { Answer } from "../lib/match.ts";
 import type { Employment, Evidence, Level, Profile, Role, Status, WorkMode } from "../lib/types.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
@@ -80,12 +81,15 @@ export const jobs = pgTable(
     noBacklogs: boolean("no_backlogs").notNull(),
     topCollegesOnly: boolean("top_colleges_only").notNull().default(false),
     higherDegree: boolean("higher_degree").notNull().default(false),
+    finishedDegree: boolean("finished_degree").notNull().default(false),
     onlyIn: text("only_in"),
     joinsNow: boolean("joins_now").notNull().default(false),
     /** The sentences that prove the facts above. */
     evidence: jsonb("evidence").$type<Evidence>().notNull().default({}),
     salary: text("salary"),
     deadline: date("deadline", { mode: "string" }),
+    /** Whether you can apply, once you found out yourself. A collection never changes it. */
+    myAnswer: text("my_answer").$type<Answer>(),
     /** How close the posting is to your resume, from 0 to 1. See closeness.ts. */
     closeness: real("closeness"),
 

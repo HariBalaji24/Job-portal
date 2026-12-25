@@ -33,7 +33,7 @@ const fetchSource: Fetcher = async (source) => {
 const REFRESHED = [
   "title", "companyName", "url", "location", "description", "roles", "employment", "workMode", "cities",
   "graduateProgram", "minYears", "maxYears", "preferredYears", "openToFreshers", "entryLabel", "level", "skills", "preferredSkills", "gradYears", "branches",
-  "openToRelatedBranches", "branchesOnly", "minCgpa", "noBacklogs", "topCollegesOnly", "higherDegree", "onlyIn", "joinsNow", "evidence", "salary", "deadline", "closeness",
+  "openToRelatedBranches", "branchesOnly", "minCgpa", "noBacklogs", "topCollegesOnly", "higherDegree", "finishedDegree", "onlyIn", "joinsNow", "evidence", "salary", "deadline", "closeness",
   "postedAt",
 ] as const;
 

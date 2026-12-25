@@ -157,10 +157,10 @@ async function withPages<T>(pages: Record<string, string>, task: () => Promise<T
 
 test("reads the last day from Greenhouse and Jobicy, by the date in India", async () => {
   const pages = {
-    "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true": JSON.stringify({
+    "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true&pay_transparency=true": JSON.stringify({
       jobs: [
-        { id: 1, title: "Developer", absolute_url: "https://a.in/1", application_deadline: "2027-01-05T15:45:00-05:00" },
-        { id: 2, title: "Tester", absolute_url: "https://a.in/2", application_deadline: null },
+        { id: 1, title: "Developer", absolute_url: "https://a.in/1", application_deadline: "2027-01-05T15:45:00-05:00", pay_input_ranges: [{ min_cents: 2000000, max_cents: 2500000, currency_type: "INR" }] },
+        { id: 2, title: "Tester", absolute_url: "https://a.in/2", application_deadline: null, pay_input_ranges: [{ min_cents: 11520000, max_cents: 19440000, currency_type: "USD" }] },
       ],
     }),
     "https://jobicy.com/api/v2/remote-jobs?count=50&geo=india": JSON.stringify({
@@ -169,6 +169,7 @@ test("reads the last day from Greenhouse and Jobicy, by the date in India", asyn
   };
   const jobs = await withPages(pages, async () => [...(await PROVIDERS.greenhouse.fetch("acme", "Acme")), ...(await PROVIDERS.jobicy.fetch("india"))]);
   assert.deepEqual(jobs.map((j) => j.deadline), ["2027-01-06", null, "2027-01-19"]);
+  assert.deepEqual(jobs.map((j) => ("salary" in j ? j.salary : undefined)), ["INR 20,000 to 25,000", undefined, undefined], "a range in dollars is for another country");
 });
 
 test("reads Keka jobs with their experience field", async () => {
@@ -176,10 +177,12 @@ test("reads Keka jobs with their experience field", async () => {
   const pages = {
     "https://acme.keka.com/careers/api/jobs/default/active": JSON.stringify([
       { id: 7, title: "Data Intern", description: "<p>Python</p>", experience: "0 - 1", jobLocations: [place], publishedOn: "2026-12-17T10:01:32Z" },
-      { id: 8, title: "Developer", description: "", experience: "5 to 7 Yrs", jobLocations: [place, { name: "Madurai", countryName: "India" }] },
+      { id: 8, title: "Developer", description: "", experience: "5 to 7 Yrs", jobLocations: [place, { name: "Madurai", countryName: "India" }], salaryRange: { minimum: 325000, maximum: 400000, currency: "INR", salaryPeriod: 4 } },
+      { id: 9, title: "Tester", description: "", salaryRange: { minimum: 12, maximum: 18, currency: "INR", salaryPeriod: 4 } },
     ]),
   };
-  const [a, b] = await withPages(pages, () => PROVIDERS.keka.fetch("acme", "Acme"));
+  const [a, b, c] = await withPages(pages, () => PROVIDERS.keka.fetch("acme", "Acme"));
+  assert.deepEqual([a.salary, b.salary, c.salary], [undefined, "INR 3,25,000 to 4,00,000 a year", undefined], "12 rupees a year is a mistake");
   assert.equal(a.url, "https://acme.keka.com/careers/jobdetails/7");
   assert.equal(a.description, "Experience: 0 - 1 years\n\nPython");
   assert.deepEqual([a.entryLevel, a.location, a.postedAt], [true, "Chennai, India", "2026-12-17T10:01:32.000Z"]);
@@ -222,6 +225,15 @@ test("a job that is still listed but no longer fits closes at once, unless it is
     await run(senior, keepDays);
     assert.deepEqual(await open(), ["b", "c"]);
   }
+});
+
+test("a collection never touches the answer you gave", async () => {
+  const { db, run } = await setup();
+  await run([job("a")]);
+  await db.update(schema.jobs).set({ myAnswer: "yes" });
+  await run([job("a", "Software Engineer Intern, Chennai")]);
+  const [row] = await db.select().from(schema.jobs);
+  assert.deepEqual([row.title, row.myAnswer], ["Software Engineer Intern, Chennai", "yes"]);
 });
 
 test("reads a Lever job whose text comes only as HTML", async () => {

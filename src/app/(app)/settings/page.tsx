@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { signOutOthers } from "@/app/actions";
 import { AlertSwitch } from "@/components/AlertSwitch";
+import { InstallApp } from "@/components/InstallApp";
 import { ProfileForm } from "@/components/ProfileForm";
 import { ALL_CITIES } from "@/lib/extract";
 import { ago } from "@/lib/format";
@@ -26,9 +27,7 @@ export default async function Settings() {
       </section>
       <section className="mt-4 rounded-md bg-paper p-4">
         <h2 className="heading">On your phone</h2>
-        <p className="mt-1 max-w-prose text-mute">
-          Android: open the Chrome menu, then tap Add to home screen or Install app. iPhone: open this site in Safari, tap Share, then Add to Home Screen.
-        </p>
+        <InstallApp />
       </section>
       <section className="mt-4 rounded-md bg-paper p-4">
         <h2 className="heading">Signed in</h2>
