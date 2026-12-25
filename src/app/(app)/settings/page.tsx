@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AlertSwitch } from "@/components/AlertSwitch";
 import { ProfileForm } from "@/components/ProfileForm";
 import { ALL_CITIES, BRANCH_NAMES } from "@/lib/extract";
@@ -21,7 +22,10 @@ export default async function Settings() {
         <AlertSwitch {...alerts} />
       </section>
       <p className="mt-8 max-w-prose text-mute">
-        Eligibility and match scores come from what you enter here. It is stored only in your own database.
+        Eligibility and match scores come from what you enter here. It is stored only in your own database.{" "}
+        <Link href="/resume" className="link">
+          See your resume and save it as a PDF
+        </Link>
       </p>
       <ProfileForm me={me} branches={BRANCH_NAMES} skills={ALL_SKILLS} roles={ROLES} cities={ALL_CITIES} />
     </>

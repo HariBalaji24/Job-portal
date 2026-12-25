@@ -6,7 +6,7 @@ import { today } from "./format.ts";
 import { eligibility, match } from "./match.ts";
 import type { JobItem } from "./open-jobs.ts";
 import { skillsIn } from "./skills.ts";
-import { coverage, tailor } from "./tailor.ts";
+import { coverage, needsOwnResume, tailor, versionOf } from "./tailor.ts";
 import { EMPTY_PROFILE, type Profile, type RawJob } from "./types.ts";
 
 const raw = (over: Partial<RawJob> = {}): RawJob => ({
@@ -45,6 +45,16 @@ test("reads stated years", () => {
   assert.equal(statedYears("Contract length\n2 years\n"), null);
   assert.deepEqual(statedYears("Freshers and candidates with up to 3 years of experience"), { min: 0, max: 3 });
   assert.equal(statedYears("Up to 5 years experience, with at least 2 years in Go")?.min, 2);
+  assert.deepEqual(statedYears("- 3-7 years in iOS security"), { min: 3, max: 7 });
+  assert.equal(statedYears("At least ten (10) years of experience")?.min, 10);
+  assert.equal(statedYears("• Three+ years of experience in research")?.min, 3);
+  assert.equal(statedYears("Knows Node.js well (>3 years)")?.min, 3);
+  assert.equal(statedYears("Senior Developer with 5+ yrs experince – .NET")?.min, 5);
+  assert.equal(statedYears("Required Qualifications 4+ years MLOps")?.min, 4);
+  assert.equal(statedYears("Has worked on distributed systems for 8+ years. Another is an ex-founder."), null);
+  assert.equal(statedYears("A degree, or at least three years of work in a similar role"), null);
+  assert.equal(statedYears("We have achieved:\n6+ Years of Experience"), null);
+  assert.equal(statedYears("You must be 18+ years of age"), null);
 });
 
 test("keeps junior tech jobs and drops the rest", () => {
@@ -111,6 +121,19 @@ test("reads eligibility rules", () => {
   assert.equal(facts({ deadline: "2027-02-01" }).deadline, "2027-02-01");
   assert.equal(facts({ description: "Salary ₹8–12 LPA" }).salary, "₹8–12 LPA");
   assert.equal(facts({ description: "GPA 3.5/4.0" }).minCgpa, null);
+});
+
+test("leaves out jobs that only sound technical", () => {
+  const long = "You will work with the team every day. ".repeat(12);
+  assert.equal(extract(raw({ title: "Quality Analyst", description: `${long} Join call calibration sessions.` })), null);
+  assert.ok(extract(raw({ title: "Quality Analyst", description: `${long} Write test cases and report bugs.` })));
+  assert.ok(extract(raw({ title: "Quality Analyst", description: "Cut short..." })), "a short text cannot rule a job out");
+  for (const title of ["QA/QC Engineer", "Executive - SLP & Security", "Analyst - Residue Mobile Lab", "IN_RBIC_PLC & Industry automation engineer"]) {
+    assert.equal(extract(raw({ title })), null, title);
+  }
+  const remote = { location: "Remote, APAC", workMode: "Remote" as const };
+  assert.equal(extract(raw({ ...remote, title: "Software Engineer (Japan, Singapore)" })), null);
+  assert.ok(extract(raw({ ...remote, title: "Software Engineer (APAC)" })));
 });
 
 test("splits required and preferred skills", () => {
@@ -192,4 +215,13 @@ test("tailoring reorders the resume without adding or losing a line", () => {
 test("coverage separates honest additions from real gaps", () => {
   const c = coverage(RESUME, { skills: ["React", "PostgreSQL", "AWS"], preferredSkills: [] }, me.skills);
   assert.deepEqual(c, { named: ["React"], addable: ["PostgreSQL"], gaps: ["AWS"] });
+});
+
+test("one resume serves every job that puts the same project first", () => {
+  const resume = "# Me\n## Projects\n### Shop\n- React, CSS\n### Search\n- Python, SQL\n## Skills\n- Python, React";
+  assert.equal(needsOwnResume(resume, { skills: ["React"], preferredSkills: [] }), false);
+  assert.equal(needsOwnResume(resume, { skills: [], preferredSkills: [] }), false);
+  assert.equal(needsOwnResume(resume, { skills: ["Python", "SQL"], preferredSkills: [] }), true);
+  assert.equal(versionOf(resume), versionOf(`${resume}`));
+  assert.notEqual(versionOf(resume), versionOf(`${resume}.`));
 });

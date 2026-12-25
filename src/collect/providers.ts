@@ -373,8 +373,9 @@ export const PROVIDERS = {
         postedAt: iso(j.Date_Opened),
       });
       return mapLimit(postings, 2, async (j) => {
-        // Some companies leave these out of the list, so open the job itself.
-        if ((j.Job_Description && j.Date_Opened) || !extract(read(j))) return read(j);
+        // Some companies leave these out of the list or cut the text short, so open the job itself.
+        if (j.Job_Description && !j.Job_Description.endsWith("...") && j.Date_Opened) return read(j);
+        if (!extract(read(j))) return read(j);
         const script = (await getPage(`${site}/${j.id}`)).match(/var jobs = JSON\.parse\('(.*?)'\);/);
         if (!script) throw new Error(`No details for job ${j.id}`);
         const [detail] = listOf(JSON.parse(unescapeJs(script[1])) as Posting[]);

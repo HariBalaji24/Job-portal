@@ -5,7 +5,7 @@ import type { Employment, Facts, RawJob, Role, WorkMode } from "./types.ts";
 const MAX_YEARS = 3;
 
 const SENIOR =
-  /\b(senior|sr|snr|staff|principal|lead|leader|manager|director|head|vp|vice president|architect|chief|expert|avp|distinguished|fellow|mid[- ]level)\b|\b(ii|iii|iv|v)\b|\b(?:engineer|developer|sde|swe|analyst|scientist|mts|l)[ -]*[2-9]\b/i;
+  /^pr\b|\b(senior|sr|snr|staff|principal|lead|leader|manager|director|head|vp|vice president|architect|chief|expert|avp|distinguished|fellow|mid[- ]level)\b|\b(ii|iii|iv|v)\b|\b(?:engineer|developer|sde|swe|analyst|scientist|mts|l)[ -]*[2-9]\b/i;
 const INTERN = /\b(intern|interns|internship|internships|apprentice|apprenticeship)\b/i;
 const GRADUATE =
   /\b(graduate|trainee|campus|new grad|university grad|early career|get|off[- ]?campus|development program(?:me)?)\b/i;
@@ -14,7 +14,14 @@ const ENTRY =
 
 // Titles that mention technology but are not technical jobs.
 const NOT_TECH =
-  /\b(sales|pre-?sales|account|marketing|recruit\w*|talent|hr|human resources|people|legal|counsel|finance|financial|accountant|accounting|audit\w*|tax|payroll|procurement|product management|product manager|product owner|product analyst|(?<!development )program|project|scrum|customer success|business development|partner\w*|content|copywriter|writer|editor|graphic|designer|teacher|tutor|trainer|instructor|civil|mechanical|electrical|chemical|structural|industrial|process engineer|service engineer|field engineer|facilities|hvac|warehouse|logistics|supply chain|driver|nurse|clinical|medical|operations associate|insights specialist|collections?|underwrit\w*|fraud|benefits? verification|ambassador|educator|coding specialist|medical cod\w+|transcri\w+|annotat\w+|softlines|hardlines|plc)\b/i;
+  /\b(sales|pre-?sales|account|marketing|recruit\w*|talent|hr|human resources|people|legal|counsel|finance|financial|accountant|accounting|audit\w*|tax|payroll|procurement|product management|product manager|product owner|product analyst|(?<!development )program|project|scrum|customer success|business development|partner\w*|content|copywriter|writer|editor|graphic|designer|teacher|tutor|trainer|instructor|civil|mechanical|electrical|chemical|structural|industrial|process engineer|service engineer|field engineer|facilities|hvac|warehouse|logistics|supply chain|driver|nurse|clinical|medical|operations associate|insights specialist|collections?|underwrit\w*|fraud|benefits? verification|ambassador|educator|coding specialist|medical cod\w+|transcri\w+|annotat\w+|softlines|hardlines|plc|qa\/qc|quality control|slp|loss prevention|mobile lab)\b/i;
+
+// Call centres and building sites have quality jobs too. A software one says so.
+const QUALITY = /\bquality\b|\bqa\b/i;
+const SOFTWARE_TESTING = /\b(?:software|bugs?|test cases?|automation|regression)\b/i;
+
+// A worldwide job can still name the one place or language it is for.
+const ELSEWHERE = /\b(?:japan(?:ese)?|singapore|korean?|mandarin|german|french|spanish)\b/i;
 
 const ROLE_RULES: [Role, RegExp][] = [
   ["Full stack", /\bfull[- ]?stack\b|\bmern\b|\bmean\b(?= )/i],
@@ -82,6 +89,7 @@ export function htmlToText(html: string): string {
       .replace(/&ndash;|&#8211;/g, "–")
       .replace(/&mdash;|&#8212;/g, "—")
       .replace(/&bull;|&#8226;/g, "•")
+      .replace(/&#(?:x([0-9a-f]{1,4})|(\d{1,5}));/gi, (_, hex, code) => String.fromCharCode(hex ? parseInt(hex, 16) : Number(code)))
       .replace(/&amp;/g, "&");
   // Greenhouse escapes its HTML once more, so decode, strip tags, decode.
   return decode(
@@ -97,21 +105,33 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
+const NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
 /** Years of experience the posting asks for. The strictest statement wins. */
 export function statedYears(text: string): { min: number; max: number | null } | null {
   const pattern =
-    /(\d{1,2})(?:\.\d)?\s*(?:\+|plus)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})(?:\.\d)?\s*\+?\s*)?(?:years?|yrs?)\b/gi;
+    /\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)(?:\.\d)?\)?\s*(?:\+|plus|or more)?\s*(?:(?:-|–|—|to)\s*(\d{1,2})(?:\.\d)?\s*\+?\s*)?(?:years?|yrs?|yoe)\b(?!\s*(?:old|of age))/gi;
   let found: { min: number; max: number | null } | null = null;
   for (const m of text.matchAll(pattern)) {
     const before = text.slice(Math.max(0, m.index - 50), m.index);
     const around = before + text.slice(m.index, m.index + m[0].length + 70);
     // Some postings put a bare "3-7 Years" on its own line.
-    const [line] = text.slice(text.lastIndexOf("\n", m.index - 1) + 1).split("\n", 1);
-    const alone = /\+|\d\D+\d/.test(m[0]) && !/\w/.test(line.replace(m[0], ""));
-    if (!alone && !/experience|\bexp\b|hands-on|minimum|at least/i.test(around)) continue;
+    const lineStart = text.lastIndexOf("\n", m.index - 1) + 1;
+    const [line] = text.slice(lineStart).split("\n", 1);
+    const bounded = /\+|plus|or more|\d\D+\d/i.test(m[0]) || /[>≥]\s*$/.test(before);
+    const alone = bounded && !/\w/.test(line.replace(m[0], ""));
+    // "3-7 years in iOS security" never says "experience".
+    const asks =
+      bounded &&
+      (!/\w/.test(text.slice(lineStart, m.index)) ||
+        /[>≥]\s*$|\bqualifications?\W*$/i.test(before) ||
+        /^['’]?\s*(?:in|of|as|\w+ing)\b/i.test(text.slice(m.index + m[0].length)));
+    if (!alone && !asks && !/\bexperie?n\w*|\bexp\b|\byoe\b|hands-on|minimum|at least/i.test(around)) continue;
+    // "A degree or 3 years of work" gives a choice.
+    if (/[a-z,)] or (?:at least |equivalent )?$/i.test(before)) continue;
     // "Our team has 20 years of experience" describes the company.
     if (/\b(our|we have|over the (?:last|past)|founded|combined|preferred)\b/i.test(before.slice(-35))) continue;
-    const years = Number(m[1]);
+    const years = Number(m[1]) || NUMBERS.indexOf(m[1].toLowerCase()) + 1;
     if (years > 20) continue;
     // "Up to 3 years" is a ceiling, so a fresher qualifies.
     const upTo = /\b(?:up ?to|less than|under|max(?:imum)?(?: of)?)\s*$/i.test(before);
@@ -196,14 +216,16 @@ export function extract(raw: RawJob): Facts | null {
 }
 
 function isJuniorTech(raw: RawJob): boolean {
-  const title = raw.title.trim();
+  const title = raw.title.trim().replaceAll("_", " ");
   if (NOT_TECH.test(title) || OTHER_CAMPUS.test(title)) return false;
+  // Some lists cut the text short, so only a full posting can fail this.
+  if (QUALITY.test(title) && raw.description.length > 400 && !SOFTWARE_TESTING.test(raw.description)) return false;
   // A list without descriptions lets it through, so that the provider reads the full job.
   const unnamed = NO_JOB_NAMED.test(title) && (!raw.description || skillsIn(raw.description).length > 1);
   if (!unnamed && rolesOf(title).length === 0) return false;
 
   const inIndia = citiesOf(raw).length > 0 || /\bindia\b/i.test(raw.location);
-  if (!inIndia && !(isRemote(raw) && WORLDWIDE.test(raw.location))) return false;
+  if (!inIndia && !(isRemote(raw) && WORLDWIDE.test(raw.location) && !ELSEWHERE.test(title))) return false;
 
   // Companies sometimes label a senior job "internship", so the title decides.
   if (!INTERN.test(title) && SENIOR.test(title.replace(/\bI\s*\/\s*II\b/, "I"))) return false;

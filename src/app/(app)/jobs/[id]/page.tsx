@@ -3,12 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { creditFor } from "@/collect/providers";
+import { SavedResume } from "@/components/SavedResume";
 import { TrackForm } from "@/components/TrackForm";
 import { closesLabel } from "@/lib/agenda";
 import { BY_HAND } from "@/lib/by-hand";
 import { ago, experienceLabel, inDays, placeLabel, shortDate } from "@/lib/format";
 import { eligibility, match } from "@/lib/match";
 import { getHistory, getJob, getProfile } from "@/lib/queries";
+import { needsOwnResume, versionOf } from "@/lib/tailor";
 
 const load = cache((id: string) => getJob(Number(id)));
 
@@ -31,6 +33,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const byHand = job.provider === BY_HAND;
   const { verdict, checks } = eligibility(job, me);
   const m = match(job, me);
+  const ownResume = job.application?.resume ? "edit" : needsOwnResume(me.resume, job) ? "new" : null;
   const history = job.application ? await getHistory(job.id) : [];
 
   return (
@@ -58,10 +61,24 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         <a href={job.url} target="_blank" rel="noopener" className="btn btn-main">
           {creditFor(job.provider) ? `Apply through ${creditFor(job.provider)}` : "Open the application page"}
         </a>
-        <Link href={`/jobs/${job.id}/resume`} className="btn">
-          {job.application?.resume ? "Edit your tailored resume" : "Tailor your resume"}
+        <Link href={ownResume ? `/jobs/${job.id}/resume` : "/resume"} className="btn">
+          {ownResume === "edit" ? "Edit your resume for this job" : ownResume ? "Get the resume for this job" : "Your resume"}
         </Link>
       </div>
+      <p className="mt-2 max-w-prose text-mute">
+        {ownResume === "edit" ? (
+          "You saved a resume for this job, so send that one."
+        ) : ownResume ? (
+          "Another of your projects fits this job better, so it is worth its own version."
+        ) : (
+          <>
+            <SavedResume version={versionOf(me.resume)} />{" "}
+            <Link href={`/jobs/${job.id}/resume`} className="link">
+              Change it for this job
+            </Link>
+          </>
+        )}
+      </p>
 
       <div className="mt-10 grid items-start gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
         <div className="grid gap-10 xl:order-last">

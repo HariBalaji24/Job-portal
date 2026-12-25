@@ -69,6 +69,17 @@ export function tailor(resume: string, job: { skills: string[]; preferredSkills:
   return out.join("\n").trim();
 }
 
+const projects = (resume: string) =>
+  parse(resume).sections.filter((s) => /project/i.test(s.title)).flatMap((s) => s.entries.map((e) => e.head[0]));
+
+/** True when a job calls for another project first. Otherwise your usual resume does the same work. */
+export const needsOwnResume = (resume: string, job: { skills: string[]; preferredSkills: string[] }) =>
+  projects(resume).join("\n") !== projects(tailor(resume, job)).join("\n");
+
+/** Changes when the resume does, so a device can tell if its saved PDF is old. */
+export const versionOf = (resume: string) =>
+  [...resume].reduce((hash, char) => (Math.imul(hash, 31) + char.codePointAt(0)!) | 0, 0).toString(36);
+
 /** Which of the posting's skills the resume names, and which it leaves out. */
 export function coverage(resume: string, job: { skills: string[]; preferredSkills: string[] }, mySkills: string[]) {
   const wanted = [...job.skills, ...job.preferredSkills];

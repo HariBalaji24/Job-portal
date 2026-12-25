@@ -10,7 +10,7 @@ const inline = (text: string): ReactNode[] =>
   text.split(/\*\*(.+?)\*\*/).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
 
 /** Draws the small set of Markdown that the resume uses. */
-function Preview({ markdown }: { markdown: string }) {
+export function Preview({ markdown }: { markdown: string }) {
   return (
     <div className="bg-white p-6 text-[0.9375rem] leading-snug text-black sm:p-8 print:p-0 print:text-[9.5pt] print:leading-[1.3]">
       {markdown.split("\n").map((line, i) => {
