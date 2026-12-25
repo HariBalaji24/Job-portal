@@ -131,7 +131,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         </div>
         <section>
           <h2 className="heading border-b-2 border-ink pb-2">The posting</h2>
-          <p className="mt-4 max-w-prose break-words whitespace-pre-line">{job.description || byHand ? "You did not paste a description." : "The company gave no description."}</p>
+          <p className="mt-4 max-w-prose break-words whitespace-pre-line">{job.description || (byHand ? "You did not paste a description." : "The company gave no description.")}</p>
         </section>
       </div>
     </>
