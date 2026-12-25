@@ -144,8 +144,10 @@ export function statedYears(text: string): { min: number; max: number | null } |
   return found;
 }
 
-export function graduationYears(text: string): number[] {
+export function graduationYears(text: string, posted = new Date()): number[] {
   const years = new Set<number>();
+  // The final year ends in summer, so in December 2026 it means the 2027 batch.
+  if (/\bfinal[- ]years?\b(?!\s*(?:projects?|results?))/i.test(text)) years.add(posted.getFullYear() + (posted.getMonth() >= 5 ? 1 : 0));
   const cue = /\b(batch(?:es)?|graduat\w*|pass(?:ing|ed)?[- ]?out|class of|pass(?:ing)? year|year of passing)\b/gi;
   for (const m of text.matchAll(cue)) {
     const near = text.slice(Math.max(0, m.index - 40), m.index + m[0].length + 50);
@@ -159,7 +161,7 @@ export function graduationYears(text: string): number[] {
 function branchesOf(text: string) {
   const branches = new Set<string>();
   let related = false;
-  const degree = /\b(b\.?\s?tech|b\.?e\.?(?=[ ,/(])|bachelor\w*|degree|m\.?tech|branch(?:es)?|stream)\b/gi;
+  const degree = /\b(b\.?\s?tech|b\.?e\.?(?=[ ,/(])|bachelor\w*|degree|m\.?tech|branch(?:es)?|stream|20[23]\d batch)\b/gi;
   for (const m of text.matchAll(degree)) {
     const near = text.slice(Math.max(0, m.index - 60), m.index + 180);
     for (const [name, re] of BRANCHES) if (re.test(near)) branches.add(name);
@@ -272,7 +274,11 @@ export function readFacts(raw: RawJob): Facts {
     maxYears: internship ? null : (years?.max ?? null),
     skills: required,
     preferredSkills: skillsIn(optional).filter((s) => !required.includes(s)),
-    gradYears: graduationYears(raw.description),
+    gradYears: graduationYears(
+      // A title such as "Freshers 2026/27" names two batches.
+      `${title.replace(/\b(20[23]\d)\/([23]\d)\b/, "$1-20$2").replace(/\bfreshers?\b/i, "$& batch")}\n${raw.description}`,
+      raw.postedAt ? new Date(raw.postedAt) : undefined,
+    ),
     branches,
     openToRelatedBranches: related,
     minCgpa: cgpaOf(raw.description),

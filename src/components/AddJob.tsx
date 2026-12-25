@@ -1,16 +1,19 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { addJob, importJobs } from "@/app/actions";
+import { useKeptForm } from "./useKeptForm";
 
 /** For jobs from places the app does not read, such as LinkedIn or a college group. */
 export function AddJob({ open }: { open: boolean }) {
-  const [note, add, adding] = useActionState(addJob, null);
+  // Kept from the first look, so adding the first job does not fold the result away.
+  const [startOpen] = useState(open);
+  const { note, pending: adding, onSubmit: add } = useKeptForm(addJob);
   const [fileNote, upload, uploading] = useActionState(importJobs, null);
   return (
-    <details open={open} className="rounded-md bg-paper px-4 py-2">
+    <details open={startOpen} className="rounded-md bg-paper px-4 py-2">
       <summary className="min-h-11 cursor-pointer py-2 font-medium">Add a job you found elsewhere</summary>
-      <form action={add} className="grid gap-3 pb-4 sm:grid-cols-2">
+      <form onSubmit={add} className="grid gap-3 pb-4 sm:grid-cols-2">
         <label>
           Job title
           <input name="title" required maxLength={200} className="field" />

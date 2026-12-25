@@ -155,3 +155,16 @@ test("reads Zoho Recruit jobs, skips filled ones and opens a job when the list i
   assert.deepEqual([jobs[1].postedAt, jobs[1].entryLevel, jobs[1].url], ["2026-11-20T00:00:00.000Z", true, `${site}/2`]);
   await assert.rejects(withPages({ [site]: "<html>Moved</html>" }, () => PROVIDERS.zohorecruit.fetch("acme.zohorecruit.in", "Acme")), /No job list/);
 });
+
+test("a job that is still listed but no longer fits closes at once, unless it is tracked", async () => {
+  for (const keepDays of [undefined, 3]) {
+    const { db, run, open } = await setup();
+    await run([job("a"), job("b"), job("c")], keepDays);
+    const [b] = await db.select().from(schema.jobs).where(eq(schema.jobs.externalId, "b"));
+    await db.insert(schema.applications).values({ jobId: b.id, status: "Applied" });
+    const senior = [job("a", "Senior Software Engineer"), job("b", "Senior Software Engineer"), job("c")];
+    assert.equal((await run(senior, keepDays)).expired, 1);
+    await run(senior, keepDays);
+    assert.deepEqual(await open(), ["b", "c"]);
+  }
+});

@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
+import { useTransition } from "react";
 import { addEvent, removeEvent } from "@/app/actions";
+import { useKeptForm } from "./useKeptForm";
 
 export function EventForm({ day }: { day: string }) {
-  const [note, action, pending] = useActionState(addEvent, null);
+  const { note, pending, onSubmit } = useKeptForm(addEvent);
   return (
-    <form action={action} className="mt-4 grid gap-3 sm:grid-cols-[1fr_2fr_2fr_auto] sm:items-end">
+    <form onSubmit={onSubmit} className="mt-4 grid gap-3 sm:grid-cols-[1fr_2fr_2fr_auto] sm:items-end">
       <label>
         Date
         <input type="date" name="day" required defaultValue={day} className="field" />

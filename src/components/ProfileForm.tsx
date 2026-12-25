@@ -41,10 +41,10 @@ type Props = { me: Profile; branches: readonly string[]; skills: readonly string
 
 export function ProfileForm({ me, branches, skills, roles, cities }: Props) {
   const [note, action, pending] = useActionState(saveProfile, null);
-  const number = (name: keyof Profile, label: string, step = 1) => (
+  const number = (name: keyof Profile, label: string, max: number, step = 1, min = 0) => (
     <label>
       {label}
-      <input type="number" name={name} step={step} min={0} defaultValue={(me[name] as number | null) ?? ""} className="field" />
+      <input type="number" name={name} step={step} min={min} max={max} defaultValue={(me[name] as number | null) ?? ""} className="field" />
     </label>
   );
   return (
@@ -64,12 +64,12 @@ export function ProfileForm({ me, branches, skills, roles, cities }: Props) {
             ))}
           </select>
         </label>
-        {number("gradYear", "Graduation year")}
-        {number("cgpa", "CGPA out of 10", 0.01)}
-        {number("activeBacklogs", "Active backlogs")}
-        {number("years", "Years of experience", 0.5)}
-        {number("stretchYears", "Also show jobs asking up to (years)")}
-        {number("alertScore", "Alert me from this match score")}
+        {number("gradYear", "Graduation year", 2100, 1, 2000)}
+        {number("cgpa", "CGPA out of 10", 10, 0.01)}
+        {number("activeBacklogs", "Active backlogs", 99)}
+        {number("years", "Years of experience", 50, 0.5)}
+        {number("stretchYears", "Also show jobs asking up to (years)", 50)}
+        {number("alertScore", "Alert me from this match score", 100)}
       </div>
       <Choices legend="Roles you want" name="roles" options={roles} chosen={me.roles} />
       <Choices legend="Skills you have" name="skills" options={skills} chosen={me.skills} />

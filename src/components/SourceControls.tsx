@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { addSource, refreshSources, toggleSource } from "@/app/actions";
+import { useKeptForm } from "./useKeptForm";
 
 export function RefreshButton() {
   const [note, setNote] = useState("");
@@ -19,9 +20,9 @@ export function RefreshButton() {
 }
 
 export function AddSource({ types, examples }: { types: readonly string[]; examples: string[] }) {
-  const [note, action, pending] = useActionState(addSource, null);
+  const { note, pending, onSubmit } = useKeptForm(addSource);
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+    <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
       <p className="text-mute sm:col-span-4">
         Paste the link to a company&apos;s job board. These kinds work: {examples.join(", ")}.
       </p>

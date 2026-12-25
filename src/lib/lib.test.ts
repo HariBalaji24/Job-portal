@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { extract, graduationYears, htmlToText, statedYears } from "./extract.ts";
+import { extract, graduationYears, htmlToText, readFacts, statedYears } from "./extract.ts";
 import { applyFilters, parseFilters } from "./filters.ts";
 import { today } from "./format.ts";
 import { eligibility, match } from "./match.ts";
@@ -224,4 +224,15 @@ test("one resume serves every job that puts the same project first", () => {
   assert.equal(needsOwnResume(resume, { skills: ["Python", "SQL"], preferredSkills: [] }), true);
   assert.equal(versionOf(resume), versionOf(`${resume}`));
   assert.notEqual(versionOf(resume), versionOf(`${resume}.`));
+});
+
+test("a batch is read from the final year, a title and a list of branches", () => {
+  const winter = new Date("2026-12-20");
+  assert.deepEqual(graduationYears("Final-year students or 2025/2026 graduates may apply", winter), [2025, 2026, 2027]);
+  assert.deepEqual(graduationYears("Open to final year students", new Date("2027-02-01")), [2027]);
+  assert.deepEqual(graduationYears("Internships and final-year projects count", winter), []);
+  assert.deepEqual(graduationYears("Fortune ranked us in 2025", winter), []);
+  const facts = readFacts({ externalId: "1", title: "Software Engineer Freshers 2026/27", company: "A", location: "Pune", url: "https://a.example", description: "2027 batch, ECE or CSE", postedAt: null });
+  assert.deepEqual(facts.gradYears, [2026, 2027]);
+  assert.deepEqual(facts.branches.toSorted(), ["CSE", "ECE"]);
 });

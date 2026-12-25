@@ -1,6 +1,6 @@
-import { and, eq, gte, isNull, lt, notInArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/index.ts";
-import { fetchRuns, jobs, sources } from "../db/schema.ts";
+import { applications, fetchRuns, jobs, sources } from "../db/schema.ts";
 import { rater } from "../lib/closeness.ts";
 import { extract } from "../lib/extract.ts";
 import type { RawJob } from "../lib/types.ts";
@@ -80,14 +80,26 @@ async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
     }
 
     const open = and(eq(jobs.sourceId, source.id), isNull(jobs.expiredAt));
+    const listed = new Set(raws.map((raw) => raw.externalId));
+    const before = await tx.select({ id: jobs.id, externalId: jobs.externalId }).from(jobs).where(open);
+
+    // Still listed, but it no longer fits: closed now, unless you track it.
+    const refused = before.filter((j) => listed.has(j.externalId) && !rows.has(j.externalId)).map((j) => j.id);
+    const dropped = await tx
+      .update(jobs)
+      .set({
+        lastVerifiedAt: sql`now()`,
+        missedRuns: 0,
+        expiredAt: sql`case when exists (select 1 from ${applications} where ${applications.jobId} = ${jobs.id}) then null else now() end`,
+      })
+      .where(inArray(jobs.id, refused))
+      .returning({ expiredAt: jobs.expiredAt });
+
     let closed;
     if (keepFor === undefined) {
       // Closed after two full responses in a row without it.
-      const seen = [...rows.keys()];
-      await tx
-        .update(jobs)
-        .set({ missedRuns: sql`${jobs.missedRuns} + 1` })
-        .where(seen.length ? and(open, notInArray(jobs.externalId, seen)) : open);
+      const gone = before.filter((j) => !listed.has(j.externalId)).map((j) => j.id);
+      await tx.update(jobs).set({ missedRuns: sql`${jobs.missedRuns} + 1` }).where(inArray(jobs.id, gone));
       closed = gte(jobs.missedRuns, 2);
     } else {
       closed = lt(jobs.lastVerifiedAt, sql`now() - make_interval(days => ${keepFor}::int)`);
@@ -97,7 +109,7 @@ async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
       .set({ expiredAt: sql`now()` })
       .where(and(open, closed))
       .returning({ id: jobs.id });
-    return { kept: values.length, added, expired: expired.length };
+    return { kept: values.length, added, expired: expired.length + dropped.filter((j) => j.expiredAt).length };
   });
 }
 

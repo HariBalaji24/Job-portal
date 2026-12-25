@@ -441,8 +441,8 @@ export const PROVIDERS = {
           postedAt: iso((j.pubDate ?? 0) * 1000),
           deadline: dayOf((j.expiryDate ?? 0) * 1000),
         };
-        // A mid-level job counts only when its text states a low requirement.
-        if (job.entryLevel || job.commitment === "Intern" || extract(job)?.minYears != null) found.set(j.guid, job);
+        // A mid-level job counts only when its text states a low requirement. One that does not fit is passed on, so it closes.
+        if (job.entryLevel || job.commitment === "Intern" || extract(job)?.minYears !== null) found.set(j.guid, job);
       };
       await Promise.all(searches.map(readSearch));
       return [...found.values()];

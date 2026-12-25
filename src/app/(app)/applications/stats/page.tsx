@@ -75,7 +75,7 @@ export default async function Stats() {
         <section>
           <h2 className="heading border-b-2 border-ink pb-2">Skills these jobs ask for</h2>
           <Bars
-            rows={tally(shown.flatMap((j) => j.skills))
+            rows={tally(shown.flatMap((j) => [...j.skills, ...j.preferredSkills]))
               .slice(0, 15)
               .map((r) => ({ ...r, href: link("skill", r.label), note: hasSkill(r.label, me.skills) ? undefined : "Not in your profile" }))}
           />

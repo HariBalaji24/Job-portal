@@ -72,7 +72,7 @@ export default async function Sources() {
                   <p className="text-mute">
                     {isProvider(s.provider) ? PROVIDERS[s.provider].label : s.provider},{" "}
                     {s.open > 0 && !creditFor(s.provider) ? (
-                      <Link href={`/jobs?${new URLSearchParams({ company: s.company, fit: "all" })}`} className="link">
+                      <Link href={`/jobs?${new URLSearchParams({ company: s.company, source: "companies", fit: "all" })}`} className="link">
                         {s.open} fitting {s.open === 1 ? "job" : "jobs"}
                       </Link>
                     ) : (
