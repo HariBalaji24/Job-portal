@@ -102,7 +102,7 @@ const FRESHERS = [
   /\bno (?:prior |previous |professional |formal |work |working |full-time |industry )*experience (?:is |are )?(?:required|needed|necessary|mandatory)\b/gi,
   /\b(?:work|professional|industry|full-time) experience is not (?:required|needed|necessary|mandatory|expected)\b/gi,
   /\b(?:pursuing|enrolled in|studying (?:for|towards)|completing)\b[^.\n]{0,70}\b(?:degree|diploma|bachelor|master|b\.?\s?tech|b\.?e\b|bca|mca|engineering|graduation|program)/gi,
-  /\b(?:entry[- ]level|early[- ]careers?)\s+(?:[\w-]+\s+){0,2}?(?:roles?|positions?|jobs?|opportunit\w+|engineers?|developers?|professionals?|candidates?|profiles?|individuals?|talent)\b/gi,
+  /\b(?:entry[- ]level|early[- ]careers?)\s+(?:[\w-]+\s+){0,2}?(?:roles?|positions?|jobs?|opportunit\w+|engineers?|developers?|professionals?|candidates?|individuals?|talent)\b/gi,
   /(?:^|\n)\W*(?:college |university |engineering )?(?:students?|undergraduates)\b|\bstudents?\b[^.\n]{0,60}\b(?:are welcome|are eligible|(?:can|may) (?:also )?apply|encouraged to apply)\b/gi,
 ];
 /** Companies also name freshers when they describe their own customers. */
@@ -266,7 +266,9 @@ export function requirementsIn(text: string, internship: boolean, posted?: Date,
   const freshers = fresherQuote(text, internship, required?.quote);
   const level = levelIn(text);
   const batch = graduationYears(`${title}\n${text}`, posted);
-  const branch = branchesIn(text);
+  // "(Computer Science or AI Only)" in the title beats "or a related field" below it, enough to make you check.
+  const titled = /\bonly\b/i.test(title) ? branchesIn(`Degree ${title}`) : null;
+  const branch = titled?.branches.length ? { ...titled, related: false, only: false, quote: title } : branchesIn(text);
   const cgpa = cgpaIn(text);
   const country = countryIn(text);
   const backlogs = first(text, NO_BACKLOGS);

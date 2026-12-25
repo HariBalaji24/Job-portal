@@ -23,18 +23,20 @@ npm run dev
 | Company list | `src/collect/companies.ts`, plus any you add on the Sources page |
 | Job board readers | `src/collect/providers.ts` |
 | Storing and closing jobs | `src/collect/collect.ts` |
-| Reading facts from a posting | `src/lib/extract.ts`, `src/lib/skills.ts` |
+| Reading facts from a posting | `src/lib/extract.ts`, `src/lib/requirements.ts`, `src/lib/skills.ts` |
 | Eligibility and match score | `src/lib/match.ts` |
 | Closeness to your resume | `src/lib/closeness.ts`, `model/` |
-| Resume tailoring | `src/lib/tailor.ts` |
-| Phone alerts | `src/lib/alerts.ts`, `public/sw.js` |
+| Resume tailoring and PDF | `src/lib/tailor.ts`, `src/lib/pdf.ts` |
+| Sign-in and sessions | `src/lib/login.ts`, `src/lib/session.ts`, `src/proxy.ts` |
+| Phone alerts and the offline page | `src/lib/alerts.ts`, `public/sw.js`, `public/offline.html` |
 | Calendar dates | `src/lib/agenda.ts` |
 | Jobs you add yourself | `src/lib/by-hand.ts` |
 | Tables | `src/db/schema.ts`. Run `npm run db:generate` after a change |
 
 Rules it follows:
 
-- A job closes after two full responses in a row without it. A failed fetch never closes a job.
+- A job closes after two full responses in a row without it, at least 5 hours after it was last seen. A failed fetch never closes a job.
+- If a board suddenly sends nothing, or less than half of its usual list, its missing jobs stay open for 2 more days.
 - A post older than a year counts as closed, because some boards never take old ones down.
 - Zoho Recruit and Keka have no documented public job API. The app reads the job data in their public career pages, which their robots.txt files allow. If a page changes, that board shows as failed and its jobs stay listed.
 - Salary, batch, CGPA and last date show only when the source states them. Himalayas and Jobicy end every listing about 30 or 60 days after posting, so their dates read "Listing ends", never "Applications close".
@@ -42,7 +44,9 @@ Rules it follows:
 - "Final-year students" counts as the batch that graduates next summer.
 - One saved resume serves every job that would put the same project first. Automatic versions only change the order, never the words. A job says so when it is worth its own version.
 - A small model inside the app compares your resume with each job. Neither is sent to an AI service. It gives up to 15 of the 100 match points and never changes eligibility.
-- "Not eligible" needs a stated rule that you do not meet. Anything unclear is marked for you to check.
+- "Eligible" needs a sentence in the posting that shows freshers can apply, and no rule you miss. "Not eligible" needs a stated rule that you do not meet. Everything else is "Unknown". The job page quotes the sentence behind each rule. A title alone never makes a job eligible.
+- Required and preferred experience are read apart. Only required experience can rule you out.
+- Eligibility, skills, resume strength and match score are four separate answers. The score only orders the list.
 - Tailoring only reorders your resume. It cannot add a claim.
 - It never submits an application.
 - Alerts go out after a scheduled check, between 8 in the morning and 10 at night, Indian time. Each new job is announced once.
@@ -54,8 +58,12 @@ Your profile, resume and applications live only in the database. Keep them out o
 
 The app runs on Vercel and the database on Supabase, both on free plans. Vercel needs the three variables in `.env.example`.
 
-The app signs in to the database as `career_app`, a role that can read and write these tables and nothing else. Row level security is on for every table, so Supabase's public API cannot read them. After adding a table, enable security on it and give that role a policy.
+The app signs in to the database as `career_app`, a role that can read and write these tables and nothing else. Row level security is on for every table, so Supabase's public API cannot read them. After adding a table, enable security on it and give that role a policy, the four table rights and the use of its sequence.
 
-Every 3 hours a Supabase cron job named `collect-jobs` sends a request to `/api/collect` with the key from `CRON_SECRET`. The key and the app's address are kept in Supabase Vault as `collect_key` and `app_url`. A second job, `collect-jobs-retry`, runs 20 minutes later and does nothing if the first one worked.
+Every 3 hours a Supabase cron job named `collect-jobs` sends a request to `/api/collect` with the key from `CRON_SECRET`. The key and the app's address are kept in Supabase Vault as `collect_key` and `app_url`. A second job, `collect-jobs-retry`, runs 20 minutes later and does nothing unless more than 10 boards have no success in the last hour. Two runs at once skip boards the other one has just started.
+
+Five wrong passwords from one address lock it for 15 minutes. Sessions last 60 days and live in the `sessions` table, so signing out ends them everywhere. Changing `APP_PASSWORD` ends all of them.
+
+`PROJECT_STATE.md` says what was last checked and what is still weak.
 
 The keys that sign alerts are made on first use and stay in the `alerts` table.

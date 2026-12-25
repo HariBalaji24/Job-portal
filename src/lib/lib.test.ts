@@ -337,6 +337,11 @@ test("a batch is read from the final year, a title and a list of branches", () =
   const facts = readFacts({ externalId: "1", title: "Software Engineer Freshers 2026/27", company: "A", location: "Pune", url: "https://a.example", description: "2027 batch, ECE or CSE", postedAt: null });
   assert.deepEqual(facts.gradYears, [2026, 2027]);
   assert.equal(facts.evidence.gradYears, "Software Engineer Freshers 2026/27", "the quote is the title as it was posted");
+
+  const strict = extract(raw({ title: "AI Engineer - Freshers (Computer Science or AI Only)", description: "Freshers can apply. Bachelor's degree in Computer Science or a related field." }))!;
+  assert.deepEqual([strict.branches, strict.openToRelatedBranches, strict.branchesOnly], [["CSE"], false, false], "a strict title makes the branch something to check");
+  assert.equal(strict.evidence.branches, "AI Engineer - Freshers (Computer Science or AI Only)");
+  assert.equal(extract(raw({ title: "Hardware Intern - Robotics & AI" })), null);
   assert.deepEqual(facts.branches.toSorted(), ["CSE", "ECE"]);
 });
 
