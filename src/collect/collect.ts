@@ -2,7 +2,7 @@ import { and, eq, gt, gte, inArray, isNull, lt, max, or, sql } from "drizzle-orm
 import type { Db } from "../db/index.ts";
 import { applications, fetchRuns, jobs, sources } from "../db/schema.ts";
 import { rater } from "../lib/closeness.ts";
-import { extract } from "../lib/extract.ts";
+import { extract, placed } from "../lib/extract.ts";
 import type { RawJob } from "../lib/types.ts";
 import { COMPANIES } from "./companies.ts";
 import { isProvider, keepDays, PROVIDERS } from "./providers.ts";
@@ -42,7 +42,7 @@ async function store(db: Db, source: Source, raws: RawJob[], keepFor?: number) {
   const rate = await rater(db);
   for (const { description, ...rest } of raws) {
     // Postgres cannot hold NUL characters.
-    const raw = { ...rest, description: description.replaceAll("\0", "").slice(0, MAX_DESCRIPTION) };
+    const raw = placed({ ...rest, description: description.replaceAll("\0", "").slice(0, MAX_DESCRIPTION) });
     const facts = extract(raw);
     if (!facts || !/^https?:\/\//.test(raw.url)) continue;
     if (raw.postedAt && Date.now() - Date.parse(raw.postedAt) > MAX_AGE) continue;

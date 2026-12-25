@@ -9,7 +9,7 @@ import { TrackForm } from "@/components/TrackForm";
 import { closesLabel } from "@/lib/agenda";
 import { questionFor } from "@/lib/ask";
 import { BY_HAND } from "@/lib/by-hand";
-import { ago, experienceLabel, inDays, placeLabel, shortDate } from "@/lib/format";
+import { ago, experienceLabel, inDays, listedAs, placeLabel, shortDate } from "@/lib/format";
 import { eligibility, match } from "@/lib/match";
 import { getHistory, getJob, getProfile } from "@/lib/queries";
 import { needsOwnResume, skillProof, suitability, versionOf, type SkillProof } from "@/lib/tailor";
@@ -78,6 +78,7 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
       <p className="mt-2 text-xl">
         {job.companyName}, <span className="text-mute">{placeLabel(job)}</span>
       </p>
+      {listedAs(job.location) && <p className="text-mute">The company lists it under “{listedAs(job.location)}”, but its text names this place. Ask before you apply.</p>}
       <p className="mt-2 flex flex-wrap gap-x-5 text-mute">
         <span className="text-ink">{experienceLabel(job)}</span>
         {job.salary && <span className="text-ink">{job.salary}</span>}

@@ -67,6 +67,7 @@ const CITIES: [string, RegExp][] = [
   ["Indore", /\bindore\b/i],
   ["Chandigarh", /\b(chandigarh|mohali)\b/i],
   ["Visakhapatnam", /\b(visakhapatnam|vizag)\b/i],
+  ["Hosur", /\bhosur\b/i],
 ];
 export const ALL_CITIES = CITIES.map(([name]) => name);
 const WORLDWIDE = /\b(worldwide|anywhere|global|globally|apac|asia)\b/i;
@@ -156,7 +157,28 @@ function isJuniorTech(raw: RawJob): boolean {
   return isInternship(raw) || (required ?? preferred)?.min === undefined || (required ?? preferred)!.min <= MAX_YEARS;
 }
 
-const citiesOf = (raw: RawJob) => CITIES.filter(([, re]) => re.test(raw.location)).map(([name]) => name);
+const citiesOf = (raw: Pick<RawJob, "location">) => {
+  const place = raw.location.replace(/ \(listed as .*\)$/, "");
+  return CITIES.filter(([, re]) => re.test(place)).map(([name]) => name);
+};
+
+/**
+ * Some boards file every job under the head office, while the text says "Location: Madurai / Hosur".
+ * The text is about the job itself, so it wins, and both places stay readable.
+ */
+export function placed<T extends RawJob>(raw: T): T {
+  if (isRemote(raw)) return raw;
+  const listed = citiesOf(raw);
+  for (const [, line] of raw.description.matchAll(/\blocation(?:\s*:|\s+[–-])\s*([^\n]{2,90})/gi)) {
+    // Text without line breaks runs on into the next label, such as "Mumbai / Hyderabad Role Type: Permanent".
+    const place = line.split(/\s+(?:Role|Job|Type|Employment|Experience|Salary|CTC|Department|Duration|Education|Qualification|Company|Domain|Shift|Notice|About|Key)\b/)[0].replace(/\s*\([^)]*$/, "").trim();
+    const cities = citiesOf({ location: place });
+    if (cities.length === 0) continue;
+    return cities.join() === listed.join() ? raw : { ...raw, location: raw.location.trim() ? `${place} (listed as ${raw.location})` : place };
+  }
+  return raw;
+}
+
 const isRemote = (raw: RawJob) => raw.workMode === "Remote" || /\bremote\b/i.test(raw.location);
 const isInternship = (raw: RawJob) => INTERN.test(raw.title) || INTERN.test(raw.commitment ?? "");
 

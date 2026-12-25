@@ -55,7 +55,7 @@ There is no lock across all addresses on purpose: it would let a stranger keep y
 
 ## Tests
 
-- `npm test`: 63 tests, in memory, no network.
+- `npm test`: 65 tests, in memory, no network.
 - Browser suites run from outside the repository: Chromium in full on a local copy and on the live site, Firefox 162 and WebKitGTK 2.52 with one shorter flow on the live site.
 - Phone checks are simulated: screen sizes, touch, offline, blocked alerts, a delivered alert. Not checked on a real phone: installing the app, receiving an alert, the download folder, and Safari on an iPhone.
 - The Profile page checks the first two on the phone itself. "Send a test alert" says "It arrived" only after the phone has shown it, and the page says when CareerRadar runs as an installed app.
@@ -64,6 +64,8 @@ There is no lock across all addresses on purpose: it would let a stranger keep y
 
 - Jobs that are posted only on Naukri, LinkedIn, Indeed, Internshala or similar portals do not arrive by themselves. "Search other portals" opens a ready search on each, and Android's share list sends a job to the Tracker form. The Naukri, Internshala, foundit and Indeed addresses match pages a web search lists. None was opened from here, and the LinkedIn and Google Jobs filters are unconfirmed.
 - Sites that collect jobs from many portals were checked on 25 December 2026, and none is connected yet. Jooble gives 100 free requests a day with a key sent by email, and returns only a short snippet of each job. Adzuna allows personal job search, but asks for a paid licence when listings sit behind a login, so ask them before using it. The Muse answers programs with a browser check. Careerjet needs a publisher account; its terms were not read.
+- Some boards file a job under the head office while its text names another city. For jobs that are not remote, a "Location:" line in the text wins, and the job page shows both. A city named without such a line is not used.
+- An internship that wants immediate joiners is Unknown, because only you can say if you can start during your final year.
 - Every portal words a share its own way, so the title or company can come through empty or wrong. The form asks you to check them.
 - Many postings do not state experience, so they stay Unknown until you ask. Two companies publish almost no text: Point72 and 10decoders.
 - Few postings state a salary, a 2027 batch or ECE by name. A script searched the text of every job that was kept and found no batch year or salary that the rules had missed. On 25 December 2026, 11 open jobs showed insurance cover, a phone price or "RS232" as pay. An amount now counts only when its sentence says it is pay.

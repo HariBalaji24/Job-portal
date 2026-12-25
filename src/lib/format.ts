@@ -46,6 +46,9 @@ export function experienceLabel(job: {
   return "Experience not stated";
 }
 
+/** Where the company's board files the job, when its own text names another place. See placed() in extract.ts. */
+export const listedAs = (location: string) => / \(listed as (.+)\)$/.exec(location)?.[1] ?? null;
+
 export function placeLabel(job: { cities: string[]; workMode: string | null; location: string }) {
   const place = job.cities.length ? job.cities.join(", ") : /india/i.test(job.location) ? "India" : "Anywhere";
   return job.workMode ? `${place} (${job.workMode.toLowerCase()})` : place;

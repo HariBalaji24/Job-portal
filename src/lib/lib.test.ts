@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { questionFor } from "./ask.ts";
-import { extract, htmlToText, readFacts } from "./extract.ts";
+import { extract, htmlToText, placed, readFacts } from "./extract.ts";
 import { applyFilters, parseFilters } from "./filters.ts";
-import { today } from "./format.ts";
+import { today, listedAs } from "./format.ts";
 import { fromShare } from "./by-hand.ts";
 import { eligibility, match } from "./match.ts";
 import type { JobItem } from "./open-jobs.ts";
@@ -426,10 +426,37 @@ test("your own answer settles a job, and the question asks only what is open", (
   assert.equal(eligibility({ ...f, myAnswer: "no" }, me).verdict, "Not eligible");
   const ask = (description: string, salary: string | null = null) => {
     const { checks, unstated } = eligibility(facts({ description }), me);
-    return questionFor({ title: "Developer", companyName: "Acme", salary }, me, checks, unstated).split("\n").slice(1, -1);
+    return questionFor({ title: "Developer", companyName: "Acme", salary, employment: "Full-time" }, me, checks, unstated).split("\n").slice(1, -1);
   };
   assert.deepEqual(ask("B.Tech in Computer Science"), ["1. Can a fresher without work experience apply?", "2. Can 2027 graduates apply?", "3. Is the ECE branch accepted?", "4. What is the pay?"]);
   assert.deepEqual(ask("2027 batch, ECE or CSE", "INR 4 LPA"), ["1. Can a fresher without work experience apply?"]);
+});
+
+test("an internship for immediate joiners is not called Eligible", () => {
+  const f = facts({ title: "Full Stack Developer Intern", description: "Students are welcome.\n• Joining: Immediate joiners only.\n• Location: In-office, Bengaluru." });
+  const { verdict, checks, unstated } = eligibility(f, me);
+  assert.equal(verdict, "Unknown");
+  assert.deepEqual(checks.find((c) => c.label === "Joining")?.quotes, ["Joining: Immediate joiners only"]);
+  assert.match(questionFor({ title: "Intern", companyName: "Acme", salary: null, employment: f.employment }, me, checks, unstated), /can I do it during my final year\?/);
+  assert.equal(eligibility(facts({ title: "Full Stack Developer Intern", description: "Students are welcome." }), me).verdict, "Eligible");
+});
+
+test("the place in the text wins over the one the board files it under", () => {
+  const at = (location: string, description: string) => {
+    const moved = placed(raw({ location, description }));
+    return [moved.location, extract(moved)?.cities.join()];
+  };
+  assert.deepEqual(at("Chennai, India", "Experience: 0–1 Year\nLocation: Madurai / Hosur\nAbout the Job"), ["Madurai / Hosur (listed as Chennai, India)", "Madurai,Hosur"]);
+  assert.deepEqual(at("Mumbai, Maharashtra", "Location: Mumbai / Hyderabad Role Type: Permanent Our Pune office"), ["Mumbai / Hyderabad (listed as Mumbai, Maharashtra)", "Hyderabad,Mumbai"]);
+  assert.equal(listedAs("Madurai / Hosur (listed as Chennai, India)"), "Chennai, India");
+  assert.equal(listedAs("Chennai (Work from office)"), null);
+  assert.deepEqual(at("Head Office, India", "Location: Chennai"), ["Chennai (listed as Head Office, India)", "Chennai"]);
+  assert.deepEqual(at("", "Location: Bengaluru"), ["Bengaluru", "Bengaluru"]);
+  // Nothing to correct.
+  for (const text of ["Location: Bangalore", "Location: this role is hybrid", "Accommodation based on location-based rules. Our Pune office", "We have offices in Pune"]) {
+    assert.deepEqual(at("Bengaluru, India", text), ["Bengaluru, India", "Bengaluru"], text);
+  }
+  assert.equal(at("Remote, India", "Location: Pune")[0], "Remote, India");
 });
 
 test("opens the right search on each portal", () => {

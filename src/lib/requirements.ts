@@ -298,7 +298,7 @@ export function requirementsIn(text: string, internship: boolean, posted?: Date,
   const college = first(text, TOP_COLLEGES);
   const degree = higherDegreeIn(text);
   const finished = finishedDegreeIn(text);
-  const joining = internship ? undefined : first(text, JOIN_NOW);
+  const joining = first(text, JOIN_NOW);
   const evidence: Evidence = {
     years: required?.quote, preferredYears: preferred?.quote, freshers, level: level?.quote, gradYears: batch.quote,
     branches: branch.quote, cgpa: cgpa?.quote, country: country?.quote, backlogs, college, degree, finished, joining,
