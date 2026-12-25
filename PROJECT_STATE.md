@@ -63,6 +63,7 @@ There is no lock across all addresses on purpose: it would let a stranger keep y
 ## Still weak
 
 - Jobs that are posted only on Naukri, LinkedIn, Indeed, Internshala or similar portals do not arrive by themselves. "Search other portals" opens a ready search on each, and Android's share list sends a job to the Tracker form. The Naukri, Internshala, foundit and Indeed addresses match pages a web search lists. None was opened from here, and the LinkedIn and Google Jobs filters are unconfirmed.
+- Sites that collect jobs from many portals were checked on 25 December 2026, and none is connected yet. Jooble gives 100 free requests a day with a key sent by email, and returns only a short snippet of each job. Adzuna allows personal job search, but asks for a paid licence when listings sit behind a login, so ask them before using it. The Muse answers programs with a browser check. Careerjet needs a publisher account; its terms were not read.
 - Every portal words a share its own way, so the title or company can come through empty or wrong. The form asks you to check them.
 - Many postings do not state experience, so they stay Unknown until you ask. Two companies publish almost no text: Point72 and 10decoders.
 - Few postings state a salary, a 2027 batch or ECE by name. A script searched the text of every job that was kept and found no batch year or salary that the rules had missed.
