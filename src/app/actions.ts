@@ -226,6 +226,7 @@ export async function saveProfile(_state: string | null, form: FormData): Promis
     openToRemote: form.get("openToRemote") === "on",
     alertScore: number("alertScore", 0, 100) ?? 70,
     resume: str(form, "resume").slice(0, 50_000),
+    results: str(form, "results").slice(0, 2000),
   };
   const db = getDb();
   const [old] = await db.select().from(profile);

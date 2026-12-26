@@ -33,6 +33,7 @@ npm run dev
 | Calendar dates | `src/lib/agenda.ts` |
 | Jobs you add yourself or share from another app | `src/lib/by-hand.ts` |
 | Searches on portals the app does not read | `src/lib/portals.ts` |
+| Messages to HR | `src/lib/hr.ts` |
 | Tables | `src/db/schema.ts`. Run `npm run db:generate` after a change |
 
 Rules it follows:

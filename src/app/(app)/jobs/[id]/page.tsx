@@ -3,13 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { creditFor } from "@/collect/providers";
+import { HrMessage } from "@/components/HrMessage";
 import { SavedResume } from "@/components/SavedResume";
 import { SettleIt } from "@/components/SettleIt";
 import { TrackForm } from "@/components/TrackForm";
 import { closesLabel } from "@/lib/agenda";
-import { questionFor } from "@/lib/ask";
+import { openQuestions, questionFor } from "@/lib/ask";
 import { BY_HAND } from "@/lib/by-hand";
 import { ago, experienceLabel, inDays, listedAs, placeLabel, shortDate } from "@/lib/format";
+import { hrFacts } from "@/lib/hr";
 import { eligibility, match } from "@/lib/match";
 import { getHistory, getJob, getProfile } from "@/lib/queries";
 import { needsOwnResume, skillProof, suitability, versionOf, type SkillProof } from "@/lib/tailor";
@@ -146,6 +148,21 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
               <p className="mt-3 text-mute">{history.map((h) => `${h.status} ${shortDate(h.at)}`).join(", then ")}</p>
             )}
           </section>
+          {me.resume.trim() && !job.expiredAt && (verdict !== "Not eligible" || stretch) && (
+            <section>
+              <h2 className="heading border-b-2 border-ink pb-2">Message to HR</h2>
+              {!me.results.trim() && (
+                <p className="mt-3">
+                  Add results with numbers in{" "}
+                  <Link href="/settings" className="link">
+                    Profile
+                  </Link>
+                  , so these messages can show what your projects achieved.
+                </p>
+              )}
+              <HrMessage facts={hrFacts(job, me, openQuestions(job, me, checks, unstated)[0] ?? "Is this role still open?")} />
+            </section>
+          )}
           <section>
             <h2 className="heading border-b-2 border-ink pb-2">Your skills against it</h2>
             <p className="mt-3 font-medium">

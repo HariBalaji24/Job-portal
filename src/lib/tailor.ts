@@ -70,7 +70,8 @@ export function tailor(resume: string, job: { skills: string[]; preferredSkills:
   return out.join("\n").trim();
 }
 
-const projects = (resume: string) =>
+/** The heading of each project, in the order the resume has them. */
+export const projects = (resume: string) =>
   parse(resume).sections.filter((s) => /project/i.test(s.title)).flatMap((s) => s.entries.map((e) => e.head[0]));
 
 /** True when a job calls for another project first. Otherwise your usual resume does the same work. */

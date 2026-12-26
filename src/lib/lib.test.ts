@@ -5,6 +5,7 @@ import { extract, htmlToText, placed, readFacts } from "./extract.ts";
 import { applyFilters, parseFilters } from "./filters.ts";
 import { today, listedAs } from "./format.ts";
 import { fromShare } from "./by-hand.ts";
+import { hrFacts, hrMessages, NOTE_LIMIT } from "./hr.ts";
 import { eligibility, match } from "./match.ts";
 import type { JobItem } from "./open-jobs.ts";
 import { MORE_PORTALS, searchesFor } from "./portals.ts";
@@ -457,6 +458,34 @@ test("the place in the text wins over the one the board files it under", () => {
     assert.deepEqual(at("Bengaluru, India", text), ["Bengaluru, India", "Bengaluru"], text);
   }
   assert.equal(at("Remote, India", "Location: Pune")[0], "Remote, India");
+});
+
+test("a message to HR quotes your own results and fits LinkedIn", () => {
+  const you: Profile = {
+    ...me,
+    name: "Me",
+    gradYear: 2100,
+    resume: "# Me\ngithub.com/some-one | India\n## Projects\n### Shop: Online Store | 2026\nReact\n- Built it\n### Finder: Code Search | 2026\nPython\n- Built it",
+    results: "I solved 99+ puzzles.\nShop loads in 1.2 seconds, down from 4.\n\nFinder is right for 86% of questions, on 66 questions.",
+  };
+  const job = { title: "Python Intern - Backend (Remote)", companyName: "Acme", description: "Contact help@acme.com for special needs. Send your resume and portfolio link to hr@acme.co.", skills: ["Python"], preferredSkills: [], application: null };
+  const f = hrFacts(job, you, "Can 2100 graduates apply?");
+  assert.deepEqual(f.results.map((r) => r.split(" ")[0]), ["Finder", "Shop", "I"], "the project that fits the job comes first");
+  const { note, message, mail } = hrMessages(f, " Priya ");
+  assert.equal(note, "Hi Priya, I'm applying for Python Intern at Acme. My project Finder is right for 86% of questions. May I ask you one question?");
+  assert.equal(
+    message,
+    "Hello Priya,\n\nI would like to apply for Python Intern - Backend (Remote) at Acme. I study ECE and graduate in 2100.\n\nI built Finder (Code Search) and Shop (Online Store). In numbers:\n• Finder is right for 86% of questions, on 66 questions.\n• Shop loads in 1.2 seconds, down from 4.\n• I solved 99+ puzzles.\n\nCan 2100 graduates apply? May I send you my resume?\nMy code: github.com/some-one\n\nThank you,\nMe",
+  );
+  assert.ok(mail?.startsWith("mailto:hr@acme.co?subject=Application%20for%20Python"));
+  assert.match(decodeURIComponent(mail ?? ""), /My resume is attached\./);
+
+  // Nothing is invented, and only an address that wants resumes is used.
+  const bare = hrMessages(hrFacts({ ...job, title: "Engineer ".repeat(20), description: "Report fraud to hr@acme.co" }, { ...you, results: "", gradYear: 2020 }, "Is it open?"), "");
+  assert.doesNotMatch(bare.message, /In numbers|undefined|null|\[/);
+  assert.match(bare.message, /^Hello,[\s\S]*I graduated in ECE in 2020\./);
+  assert.equal(bare.mail, null);
+  assert.ok(bare.note.length <= NOTE_LIMIT);
 });
 
 test("opens the right search on each portal", () => {

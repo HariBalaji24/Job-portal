@@ -108,6 +108,8 @@ export type Profile = {
   /** Alerts are sent only for new jobs that score at least this much. */
   alertScore: number;
   resume: string;
+  /** What your projects achieved, one sentence per line. Messages to HR quote these. */
+  results: string;
 };
 
 export const EMPTY_PROFILE: Profile = {
@@ -124,4 +126,5 @@ export const EMPTY_PROFILE: Profile = {
   openToRemote: true,
   alertScore: 70,
   resume: "",
+  results: "",
 };

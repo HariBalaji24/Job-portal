@@ -87,6 +87,13 @@ export function ProfileForm({ me, branches, skills, roles, cities }: Props) {
         </span>
         <textarea name="resume" rows={20} defaultValue={me.resume} placeholder={RESUME_HINT} className="field leading-snug" />
       </label>
+      <label>
+        <span className="heading">Results you can prove</span>
+        <span className="mt-1 block text-mute">
+          One sentence per line, with a number. Start with the project’s name. Messages to HR quote up to three, and short notes use the part before the first comma.
+        </span>
+        <textarea name="results" rows={6} maxLength={2000} defaultValue={me.results} placeholder="Shop loads in 1.2 seconds, down from 4, measured on a cheap phone." className="field leading-snug" />
+      </label>
       <div className="flex flex-wrap items-center gap-4">
         <button disabled={pending} className="btn btn-main">
           {pending ? "Saving" : "Save profile"}
